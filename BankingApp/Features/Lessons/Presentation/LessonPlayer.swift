@@ -11,11 +11,7 @@ import WebKit
 final class LessonPlayer {
     let media: LessonMedia
     private(set) var isReady = false
-    private(set) var isPlaying = false {
-        didSet { if isPlaying { hasStarted = true } }
-    }
-    /// Đã phát lần nào chưa: chưa phát thì hiện ảnh bìa của bài đè lên khung video.
-    private(set) var hasStarted = false
+    private(set) var isPlaying = false
     private(set) var errorMessage: String?
     var rate: Double = 1 {
         didSet { applyRate() }
@@ -131,12 +127,16 @@ final class LessonPlayer {
     }
 }
 
-/// Khung video 16:9 của bài nghe. Trước lần phát đầu, ảnh bìa của bài (giống thẻ ở danh sách)
-/// nằm đè lên khung video kèm nút phát; bắt đầu phát thì ảnh bìa ẩn đi, trình phát luôn hiện.
+/// Khung video 16:9 của bài nghe. Ảnh bìa của bài (giống thẻ ở danh sách) luôn nằm đè lên khung video,
+/// kể cả khi đang phát: người học chỉ nghe tiếng để chép. Trình phát vẫn đủ kích thước bên dưới
+/// (không thu nhỏ/ẩn) nên âm thanh phát bình thường.
+///
+/// Lưu ý: với video YouTube, che trình phát khi đang phát trái điều khoản YouTube API — chỉ dùng
+/// nội bộ. Bài `video_source: "file"` (video của bạn) thì không bị ràng buộc này.
 struct LessonPlayerView: View {
     let player: LessonPlayer
     var cover: LessonSummary?
-    /// Chạm nút phát trên ảnh bìa.
+    /// Bấm phát trên ảnh bìa (khi đang dừng).
     var onPlay: () -> Void = {}
 
     var body: some View {
@@ -150,32 +150,8 @@ struct LessonPlayerView: View {
                     VideoPlayer(player: avPlayer)
                 }
             }
-            if let cover, !player.hasStarted, player.errorMessage == nil {
-                Button(action: onPlay) {
-                    ZStack {
-                        LessonCover(lesson: cover, showsBadges: false)
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 24, weight: .bold))
-                            .foregroundStyle(AppColor.brand)
-                            .frame(width: 60, height: 60)
-                            .background(Circle().fill(.white.opacity(0.92)))
-                            .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
-                        if !cover.duration.isEmpty {
-                            Text(cover.duration)
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 8)
-                                .frame(height: 22)
-                                .background(Capsule().fill(.black.opacity(0.55)))
-                                .padding(10)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .transition(.opacity)
-                .accessibilityLabel("Phát video")
+            if let cover, player.errorMessage == nil {
+                coverOverlay(cover)
             }
             if let error = player.errorMessage {
                 VStack(spacing: 8) {
@@ -190,7 +166,50 @@ struct LessonPlayerView: View {
         }
         .aspectRatio(16 / 9, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .animation(.easeOut(duration: 0.25), value: player.hasStarted)
+    }
+
+    private func coverOverlay(_ cover: LessonSummary) -> some View {
+        Button {
+            if player.isPlaying { player.pause() } else { onPlay() }
+        } label: {
+            ZStack {
+                LessonCover(lesson: cover, showsBadges: false)
+                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: 24, weight: .bold))
+                    .foregroundStyle(AppColor.brand)
+                    .contentTransition(.symbolEffect(.replace))
+                    .frame(width: 60, height: 60)
+                    .background(Circle().fill(.white.opacity(0.92)))
+                    .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
+                    .opacity(player.isPlaying ? 0.85 : 1)
+                HStack {
+                    // Sóng âm chuyển động khi đang phát, để biết là đang có tiếng.
+                    Image(systemName: "waveform")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(.white)
+                        .symbolEffect(.variableColor.iterative, isActive: player.isPlaying)
+                        .padding(.horizontal, 10)
+                        .frame(height: 26)
+                        .background(Capsule().fill(.black.opacity(0.45)))
+                        .opacity(player.isPlaying ? 1 : 0)
+                    Spacer()
+                    if !cover.duration.isEmpty {
+                        Text(cover.duration)
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 8)
+                            .frame(height: 22)
+                            .background(Capsule().fill(.black.opacity(0.55)))
+                    }
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(player.isPlaying ? "Tạm dừng" : "Phát")
+        .animation(.easeOut(duration: 0.2), value: player.isPlaying)
     }
 }
 
