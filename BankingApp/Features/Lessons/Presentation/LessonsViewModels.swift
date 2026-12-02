@@ -60,7 +60,7 @@ final class LessonsListViewModel {
 
     func done(for lesson: LessonSummary) -> Int {
         _ = progressVersion
-        return progressStore.progress(lessonID: lesson.id, revision: lesson.revision).scores.count
+        return progressStore.progress(lessonID: lesson.id, revision: lesson.revision).completed.count
     }
 
     func load() async {
@@ -130,9 +130,9 @@ final class LessonDetailViewModel {
     }
 
     var sentences: [LessonSentence] { detail?.sentences ?? [] }
-    var doneCount: Int { sentences.filter { progress.scores[$0.id] != nil }.count }
+    var doneCount: Int { sentences.filter { progress.completed.contains($0.id) }.count }
     /// Câu đầu tiên chưa chép (hết thì quay lại câu 1).
-    var nextIndex: Int { sentences.firstIndex { progress.scores[$0.id] == nil } ?? 0 }
+    var nextIndex: Int { sentences.firstIndex { !progress.completed.contains($0.id) } ?? 0 }
     var isFinished: Bool { !sentences.isEmpty && doneCount == sentences.count }
 
     func load() async {
@@ -146,9 +146,36 @@ final class LessonDetailViewModel {
             }
             errorMessage = nil
             refreshProgress()
+            await syncProgress()
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    /// Đọc tiến độ server (đổi máy / cài lại app vẫn có), rồi gửi các câu đã chép trên máy
+    /// mà server chưa có (cùng revision). Lỗi mạng thì giữ tiến độ trên máy, lần sau thử lại.
+    func syncProgress() async {
+        guard let detail else { return }
+        let revision = detail.summary.revision
+        do {
+            var server = try await repository.progress(lessonID: summary.id)
+            guard server.revision == revision else { return }
+            progressStore.applyServer(server)
+            let local = progressStore.progress(lessonID: summary.id, revision: revision)
+            let validIDs = Set(detail.sentences.map(\.id))
+            let missing = local.completed.subtracting(server.completedSentenceIDs).intersection(validIDs)
+            if !missing.isEmpty {
+                server = try await repository.saveProgress(
+                    lessonID: summary.id, revision: revision,
+                    positionSeconds: server.positionSeconds,
+                    completedSentenceIDs: missing.sorted()
+                )
+                progressStore.applyServer(server)
+            }
+        } catch {
+            // Giữ bản trên máy; câu chưa gửi vẫn nằm trong `pendingUpload`.
+        }
+        refreshProgress()
     }
 
     func refreshProgress() {
@@ -157,6 +184,8 @@ final class LessonDetailViewModel {
     }
 
     func score(of sentence: LessonSentence) -> Int? { progress.scores[sentence.id] }
+    /// Đã chép (trên máy này hoặc máy khác).
+    func isDone(_ sentence: LessonSentence) -> Bool { progress.completed.contains(sentence.id) }
 }
 
 // MARK: - Nghe chép
@@ -176,30 +205,39 @@ final class DictationViewModel {
     /// Câu đã chấm xong (đủ từ) và đang hiện kết quả.
     private(set) var isChecked = false
     private(set) var scores: [String: Int]
+    /// Câu đã xong (gồm cả câu chép ở máy khác, không có điểm).
+    private(set) var completed: Set<String>
+    /// Server báo bài đã có bản mới (409): cần thoát ra mở lại.
+    var isRevisionOutdated = false
 
     private let progressStore: LessonProgressStore
+    private let repository: any LessonsRepository
     static let rates: [Double] = [1, 0.75, 0.5]
 
     init(
         detail: LessonDetail,
         startIndex: Int,
         progressStore: LessonProgressStore = Container.shared.lessonProgressStore(),
+        repository: any LessonsRepository = Container.shared.lessonsRepository(),
         accessToken: String? = Container.shared.tokenStore().accessToken
     ) {
         self.detail = detail
         self.progressStore = progressStore
+        self.repository = repository
         self.player = detail.media.map { LessonPlayer(media: $0, accessToken: accessToken) }
         let index = min(max(startIndex, 0), max(detail.sentences.count - 1, 0))
         self.index = index
         let sentence = DictationSentence(detail.sentences.isEmpty ? "" : detail.sentences[index].text)
         self.current = sentence
         self.evaluation = sentence.evaluate(typed: "", revealed: [])
-        self.scores = progressStore.progress(lessonID: detail.summary.id, revision: detail.summary.revision).scores
+        let saved = progressStore.progress(lessonID: detail.summary.id, revision: detail.summary.revision)
+        self.scores = saved.scores
+        self.completed = saved.completed
     }
 
     var sentence: LessonSentence? { detail.sentences.indices.contains(index) ? detail.sentences[index] : nil }
     var total: Int { detail.sentences.count }
-    var doneCount: Int { detail.sentences.filter { scores[$0.id] != nil }.count }
+    var doneCount: Int { detail.sentences.filter { completed.contains($0.id) }.count }
     var progress: Double { total == 0 ? 0 : Double(doneCount) / Double(total) }
     var isLast: Bool { index >= total - 1 }
     var averageScore: Int? { scores.isEmpty ? nil : scores.values.reduce(0, +) / scores.count }
@@ -262,9 +300,33 @@ final class DictationViewModel {
         guard evaluation.isComplete, !isChecked, let sentence else { return }
         isChecked = true
         scores[sentence.id] = evaluation.score
+        completed.insert(sentence.id)
         progressStore.save(
             score: evaluation.score, sentenceID: sentence.id,
             lessonID: detail.summary.id, revision: detail.summary.revision
         )
+        upload(sentence)
+    }
+
+    /// Gửi câu vừa xong (kèm các câu còn chờ) lên server; vị trí = cuối câu.
+    private func upload(_ sentence: LessonSentence) {
+        let lessonID = detail.summary.id
+        let revision = detail.summary.revision
+        let pending = progressStore.progress(lessonID: lessonID, revision: revision).pendingUpload
+        let ids = pending.union([sentence.id]).intersection(detail.sentences.map(\.id)).sorted()
+        Task { [repository, progressStore] in
+            do {
+                let server = try await repository.saveProgress(
+                    lessonID: lessonID, revision: revision,
+                    positionSeconds: sentence.end, completedSentenceIDs: ids
+                )
+                progressStore.applyServer(server)
+                self.completed.formUnion(server.completedSentenceIDs)
+            } catch LessonsError.revisionOutdated {
+                self.isRevisionOutdated = true
+            } catch {
+                // Mất mạng: câu vẫn nằm trong `pendingUpload`, gửi lại lần sau.
+            }
+        }
     }
 }

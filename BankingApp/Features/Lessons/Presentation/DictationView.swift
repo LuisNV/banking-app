@@ -45,6 +45,14 @@ struct DictationView: View {
         .onChange(of: viewModel.isChecked) { _, checked in
             if checked { isInputFocused = false }
         }
+        .appPopup(isPresented: $viewModel.isRevisionOutdated) {
+            AppPopup(
+                style: .init(systemImage: "arrow.triangle.2.circlepath", tint: AppColor.brandDark, background: AppColor.brandTint),
+                title: "Bài nghe đã được cập nhật",
+                message: LessonsError.revisionOutdated.errorDescription ?? "",
+                primary: .init(title: "Mở lại bài") { dismiss() }
+            )
+        }
     }
 
     // MARK: Phần trên
@@ -346,29 +354,32 @@ private struct TranscriptSheet: View {
 
     private func row(_ offset: Int, _ sentence: LessonSentence) -> some View {
         let score = viewModel.scores[sentence.id]
+        let isDone = viewModel.completed.contains(sentence.id)
         let isCurrent = offset == viewModel.index
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text("#\(offset + 1) · \(SentenceRow.time(sentence.start))")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(isCurrent ? .white : score != nil ? Color(hex: 0x1E7A37) : AppColor.textSecondary)
+                    .foregroundStyle(isCurrent ? .white : isDone ? Color(hex: 0x1E7A37) : AppColor.textSecondary)
                     .padding(.horizontal, 8)
                     .frame(height: 22)
-                    .background(Capsule().fill(isCurrent ? AppColor.brand : score != nil ? Color(hex: 0xE9F8EE) : AppColor.rowDivider))
+                    .background(Capsule().fill(isCurrent ? AppColor.brand : isDone ? Color(hex: 0xE9F8EE) : AppColor.rowDivider))
                 Spacer()
                 if let score {
                     Text("\(score)%")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(score == 100 ? Color(hex: 0x1E7A37) : Color(hex: 0x9A3A00))
+                } else if isDone {
+                    Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(Color(hex: 0x1E7A37))
                 } else if isCurrent {
                     Text("Đang chép").font(.caption.weight(.bold)).foregroundStyle(AppColor.brand)
                 }
             }
-            Text(score == nil ? String(sentence.text.map { DictationSentence.isIgnored($0) ? $0 : "•" }) : sentence.text)
+            Text(isDone ? sentence.text : String(sentence.text.map { DictationSentence.isIgnored($0) ? $0 : "•" }))
                 .font(.hanzi(18, weight: .regular))
-                .tracking(score == nil ? 3 : 0)
-                .foregroundStyle(score == nil ? AppColor.textTertiary : AppColor.textPrimary)
-            if score != nil, let vi = sentence.vi {
+                .tracking(isDone ? 0 : 3)
+                .foregroundStyle(isDone ? AppColor.textPrimary : AppColor.textTertiary)
+            if isDone, let vi = sentence.vi {
                 Text(vi).font(.footnote).foregroundStyle(AppColor.textSecondary)
             }
         }

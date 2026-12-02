@@ -89,6 +89,7 @@ struct LessonDetailView: View {
                                 SentenceRow(
                                     number: offset + 1,
                                     sentence: sentence,
+                                    isDone: viewModel.isDone(sentence),
                                     score: viewModel.score(of: sentence),
                                     isNext: offset == viewModel.nextIndex && !viewModel.isFinished
                                 )
@@ -129,13 +130,15 @@ struct LessonDetailView: View {
 struct SentenceRow: View {
     let number: Int
     let sentence: LessonSentence
+    /// Đã chép (có thể ở máy khác: có dấu ✓ nhưng không có điểm).
+    let isDone: Bool
     let score: Int?
     let isNext: Bool
 
     var body: some View {
         HStack(spacing: 12) {
             ZStack {
-                if score != nil {
+                if isDone {
                     Circle().fill(Color(hex: 0xE9F8EE))
                     Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(Color(hex: 0x1E7A37))
                 } else {
@@ -146,9 +149,9 @@ struct SentenceRow: View {
             .frame(width: 26, height: 26)
 
             VStack(alignment: .leading, spacing: 1) {
-                Text(score == nil ? Self.masked(sentence.text) : sentence.text)
+                Text(isDone ? sentence.text : Self.masked(sentence.text))
                     .font(.hanzi(17, weight: .regular))
-                    .foregroundStyle(score == nil ? AppColor.textTertiary : AppColor.textPrimary)
+                    .foregroundStyle(isDone ? AppColor.textPrimary : AppColor.textTertiary)
                     .lineLimit(1)
                 Text(Self.time(sentence.start) + (isNext ? " · câu tiếp theo" : ""))
                     .font(.caption)
@@ -168,7 +171,7 @@ struct SentenceRow: View {
         .background(isNext ? AppColor.brandTint.opacity(0.5) : .clear)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(score.map { "Câu \(number), đã chép, \($0) phần trăm" } ?? "Câu \(number), chưa chép")
+        .accessibilityLabel(isDone ? "Câu \(number), đã chép" + (score.map { ", \($0) phần trăm" } ?? "") : "Câu \(number), chưa chép")
     }
 
     /// Ẩn chữ, giữ dấu câu: "你好，…" → "＿＿，…".

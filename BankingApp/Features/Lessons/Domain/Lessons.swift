@@ -54,9 +54,33 @@ struct LessonPage: Equatable, Sendable {
     var hasMore: Bool { page + 1 < totalPages }
 }
 
+/// Tiến độ của người học trên server (`GET/PUT v1/lessons/{id}/progress`), theo revision hiện tại.
+struct LessonServerProgress: Equatable, Sendable {
+    let lessonID: String
+    let revision: Int
+    /// Giây, tính từ đầu bài nghe (YouTube: từ `clipStart`).
+    let positionSeconds: Double
+    let completedSentenceIDs: Set<String>
+    let sentenceCount: Int
+    let completed: Bool
+}
+
+enum LessonsError: LocalizedError, Equatable {
+    /// 409: bài đã được sửa (revision mới), cần tải lại.
+    case revisionOutdated
+
+    var errorDescription: String? {
+        "Bài nghe vừa được cập nhật. Hãy mở lại bài để học bản mới."
+    }
+}
+
 protocol LessonsRepository: Sendable {
     /// Chỉ bài đã xuất bản. `hskLevel = nil`: mọi cấp.
     func lessons(hskLevel: Int?, topic: String?, page: Int, size: Int) async throws -> LessonPage
     /// 404 nếu bài nháp, đã xóa hoặc không tồn tại.
     func lesson(id: String) async throws -> LessonDetail
+    /// Chưa học thì vẫn trả tiến độ rỗng.
+    func progress(lessonID: String) async throws -> LessonServerProgress
+    /// Server gộp câu đã xong từ nhiều máy; `revision` cũ → `LessonsError.revisionOutdated`.
+    func saveProgress(lessonID: String, revision: Int, positionSeconds: Double, completedSentenceIDs: [String]) async throws -> LessonServerProgress
 }

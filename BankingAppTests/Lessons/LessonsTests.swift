@@ -142,7 +142,7 @@ final class DictationViewModelTests: XCTestCase {
     func test_typeFullSentence_savesScore_thenNext() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "dictation-tests-\(UUID().uuidString)"))
         let store = LessonProgressStore(defaults: defaults)
-        let sut = DictationViewModel(detail: makeDetail(), startIndex: 0, progressStore: store, accessToken: nil)
+        let sut = DictationViewModel(detail: makeDetail(), startIndex: 0, progressStore: store, repository: MockLessonsRepository(), accessToken: nil)
 
         sut.typed = "你好这个多少钱"
         sut.didType()
@@ -159,12 +159,96 @@ final class DictationViewModelTests: XCTestCase {
     func test_revealAll_scoresZero_andSkipDoesNotSave() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "dictation-tests-\(UUID().uuidString)"))
         let store = LessonProgressStore(defaults: defaults)
-        let sut = DictationViewModel(detail: makeDetail(), startIndex: 0, progressStore: store, accessToken: nil)
+        let sut = DictationViewModel(detail: makeDetail(), startIndex: 0, progressStore: store, repository: MockLessonsRepository(), accessToken: nil)
 
         sut.next() // bỏ qua câu 1: không lưu
         XCTAssertNil(sut.scores["s1"])
         sut.revealAll()
         XCTAssertTrue(sut.isChecked)
         XCTAssertEqual(sut.scores["s2"], 0)
+    }
+}
+
+final class LessonProgressSyncTests: XCTestCase {
+    func test_decode_progress_andEncodePutBody() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let json = """
+        {"code":0,"httpStatus":200,"message":"OK","traceId":"t","data":{"lesson_id":"2d1b","revision":2,"position_seconds":6.5,
+          "completed_sentence_ids":["sentence-1"],"sentence_count":2,"completed":false,"updated_at":"2026-12-02T11:00:00Z"}}
+        """
+        let progress = try XCTUnwrap(decoder.decode(APIResponse<LessonProgressDTO>.self, from: Data(json.utf8)).data).toDomain()
+        XCTAssertEqual(progress.completedSentenceIDs, ["sentence-1"])
+        XCTAssertEqual(progress.positionSeconds, 6.5)
+        XCTAssertFalse(progress.completed)
+
+        let empty = try XCTUnwrap(decoder.decode(APIResponse<LessonProgressDTO>.self, from: Data("""
+        {"code":0,"httpStatus":200,"message":"OK","traceId":"t","data":{"lesson_id":"x","revision":1,"position_seconds":0,
+          "completed_sentence_ids":[],"sentence_count":5,"completed":false,"updated_at":null}}
+        """.utf8)).data).toDomain()
+        XCTAssertTrue(empty.completedSentenceIDs.isEmpty)
+
+        let body = try JSONSerialization.jsonObject(with: JSONEncoder().encode(
+            LessonProgressPutDTO(revision: 2, positionSeconds: 6.5, completedSentenceIds: ["sentence-1"])
+        )) as? [String: Any]
+        XCTAssertEqual(body?["revision"] as? Int, 2)
+        XCTAssertEqual(body?["position_seconds"] as? Double, 6.5)
+        XCTAssertEqual(body?["completed_sentence_ids"] as? [String], ["sentence-1"])
+        let put = LessonsEndpoint.saveProgress(id: "2d1b", body: LessonProgressPutDTO(revision: 2, positionSeconds: 0, completedSentenceIds: []))
+        XCTAssertEqual(put.path, "v1/lessons/2d1b/progress")
+        XCTAssertEqual(put.method, .put)
+        XCTAssertEqual(LessonsEndpoint.progress(id: "2d1b").method, .get)
+    }
+
+    func test_conflict409_isRecognised() {
+        XCTAssertTrue(LessonsRepositoryImpl.isConflict(.api(code: 409, httpStatus: 409, message: "x", traceId: nil)))
+        XCTAssertTrue(LessonsRepositoryImpl.isConflict(.server(statusCode: 409)))
+        XCTAssertFalse(LessonsRepositoryImpl.isConflict(.server(statusCode: 400)))
+    }
+
+    func test_store_applyServer_mergesAndClearsPending() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "lessons-sync-\(UUID().uuidString)"))
+        let store = LessonProgressStore(defaults: defaults)
+        store.save(score: 90, sentenceID: "a", lessonID: "L", revision: 1)
+        XCTAssertEqual(store.progress(lessonID: "L", revision: 1).pendingUpload, ["a"])
+
+        store.applyServer(LessonServerProgress(
+            lessonID: "L", revision: 1, positionSeconds: 3, completedSentenceIDs: ["a", "b"], sentenceCount: 3, completed: false
+        ))
+        let progress = store.progress(lessonID: "L", revision: 1)
+        XCTAssertTrue(progress.pendingUpload.isEmpty)
+        XCTAssertEqual(progress.completed, ["a", "b"], "Câu b chép ở máy khác vẫn tính là xong")
+        XCTAssertNil(progress.scores["b"])
+    }
+
+    func test_legacyLocalData_isPendingUpload() throws {
+        let legacy = #"{"scores":{"s1":80},"updatedAt":0}"#
+        let progress = try JSONDecoder().decode(LessonProgressStore.Progress.self, from: Data(legacy.utf8))
+        XCTAssertEqual(progress.pendingUpload, ["s1"])
+        XCTAssertEqual(progress.completed, ["s1"])
+    }
+}
+
+@MainActor
+final class LessonDetailSyncTests: XCTestCase {
+    func test_load_uploadsLocalOnlySentences() async throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "lessons-detail-\(UUID().uuidString)"))
+        let store = LessonProgressStore(defaults: defaults)
+        let summary = MockLessonsRepository.sample.summary
+        let lessonID = "sync-\(UUID().uuidString)"
+        let local = LessonSummary(
+            id: lessonID, revision: summary.revision, title: summary.title, coverText: summary.coverText, topic: summary.topic,
+            hskLevel: 1, coverGradient: 0, duration: "", listenCount: "0", sentenceCount: 4
+        )
+        store.save(score: 70, sentenceID: "s1", lessonID: lessonID, revision: summary.revision)
+        let repository = MockLessonsRepository()
+        let sut = LessonDetailViewModel(summary: local, repository: repository, progressStore: store, accessToken: { nil })
+
+        await sut.load()
+
+        let server = try await repository.progress(lessonID: lessonID)
+        XCTAssertEqual(server.completedSentenceIDs, ["s1"], "Câu chép trên máy được đưa lên server")
+        XCTAssertEqual(sut.doneCount, 1)
+        XCTAssertTrue(store.progress(lessonID: lessonID, revision: summary.revision).pendingUpload.isEmpty)
     }
 }

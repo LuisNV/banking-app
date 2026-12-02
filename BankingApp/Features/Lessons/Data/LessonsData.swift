@@ -4,15 +4,26 @@ import Foundation
 enum LessonsEndpoint: Endpoint {
     case list(hskLevel: Int?, topic: String?, page: Int, size: Int)
     case detail(id: String)
+    case progress(id: String)
+    case saveProgress(id: String, body: LessonProgressPutDTO)
 
     var path: String {
         switch self {
         case .list: return "v1/lessons"
         case .detail(let id): return "v1/lessons/\(id)"
+        case .progress(let id), .saveProgress(let id, _): return "v1/lessons/\(id)/progress"
         }
     }
 
-    var method: HTTPMethod { .get }
+    var method: HTTPMethod {
+        if case .saveProgress = self { return .put }
+        return .get
+    }
+
+    var body: (any Encodable)? {
+        if case .saveProgress(_, let body) = self { return body }
+        return nil
+    }
 
     var queryItems: [String: String]? {
         switch self {
@@ -21,9 +32,42 @@ enum LessonsEndpoint: Endpoint {
             if let level { items["hskLevel"] = String(level) }
             if let topic, !topic.isEmpty { items["topic"] = topic }
             return items
-        case .detail:
+        case .detail, .progress, .saveProgress:
             return nil
         }
+    }
+}
+
+/// Body `PUT v1/lessons/{id}/progress` (khóa snake_case như server).
+struct LessonProgressPutDTO: Encodable, Equatable {
+    let revision: Int
+    let positionSeconds: Double
+    let completedSentenceIds: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case revision
+        case positionSeconds = "position_seconds"
+        case completedSentenceIds = "completed_sentence_ids"
+    }
+}
+
+struct LessonProgressDTO: Decodable, Equatable {
+    let lessonId: String
+    let revision: Int
+    let positionSeconds: Double?
+    let completedSentenceIds: [String]?
+    let sentenceCount: Int?
+    let completed: Bool?
+
+    func toDomain() -> LessonServerProgress {
+        LessonServerProgress(
+            lessonID: lessonId,
+            revision: revision,
+            positionSeconds: positionSeconds ?? 0,
+            completedSentenceIDs: Set(completedSentenceIds ?? []),
+            sentenceCount: sentenceCount ?? 0,
+            completed: completed ?? false
+        )
     }
 }
 
@@ -155,6 +199,31 @@ final class LessonsRepositoryImpl: LessonsRepository, @unchecked Sendable {
     func lesson(id: String) async throws -> LessonDetail {
         try await client.request(LessonsEndpoint.detail(id: id), as: LessonDetailDTO.self).toDomain(apiOrigin: apiOrigin)
     }
+
+    func progress(lessonID: String) async throws -> LessonServerProgress {
+        try await client.request(LessonsEndpoint.progress(id: lessonID), as: LessonProgressDTO.self).toDomain()
+    }
+
+    func saveProgress(lessonID: String, revision: Int, positionSeconds: Double, completedSentenceIDs: [String]) async throws -> LessonServerProgress {
+        let body = LessonProgressPutDTO(
+            revision: revision,
+            positionSeconds: max(positionSeconds, 0),
+            completedSentenceIds: completedSentenceIDs
+        )
+        do {
+            return try await client.request(LessonsEndpoint.saveProgress(id: lessonID, body: body), as: LessonProgressDTO.self).toDomain()
+        } catch let error as NetworkError where Self.isConflict(error) {
+            throw LessonsError.revisionOutdated
+        }
+    }
+
+    static func isConflict(_ error: NetworkError) -> Bool {
+        switch error {
+        case .api(_, let httpStatus, _, _): return httpStatus == 409
+        case .server(let statusCode): return statusCode == 409
+        default: return false
+        }
+    }
 }
 
 /// Dữ liệu mẫu (USE_MOCK_API = YES). Video YouTube mẫu vẫn cần mạng để phát.
@@ -187,5 +256,37 @@ struct MockLessonsRepository: LessonsRepository {
     func lesson(id: String) async throws -> LessonDetail {
         try await Task.sleep(for: .milliseconds(200))
         return Self.sample
+    }
+
+    func progress(lessonID: String) async throws -> LessonServerProgress {
+        try await Task.sleep(for: .milliseconds(100))
+        return await MockProgressServer.shared.progress(lessonID: lessonID)
+    }
+
+    func saveProgress(lessonID: String, revision: Int, positionSeconds: Double, completedSentenceIDs: [String]) async throws -> LessonServerProgress {
+        try await Task.sleep(for: .milliseconds(100))
+        guard revision == Self.sample.summary.revision else { throw LessonsError.revisionOutdated }
+        return await MockProgressServer.shared.save(lessonID: lessonID, position: positionSeconds, ids: completedSentenceIDs)
+    }
+}
+
+/// "Server" giả: gộp câu đã xong giống server thật.
+private actor MockProgressServer {
+    static let shared = MockProgressServer()
+    private var store: [String: (Double, Set<String>)] = [:]
+
+    func progress(lessonID: String) -> LessonServerProgress {
+        let (position, ids) = store[lessonID] ?? (0, [])
+        let count = MockLessonsRepository.sample.sentences.count
+        return LessonServerProgress(
+            lessonID: lessonID, revision: MockLessonsRepository.sample.summary.revision, positionSeconds: position,
+            completedSentenceIDs: ids, sentenceCount: count, completed: ids.count >= count
+        )
+    }
+
+    func save(lessonID: String, position: Double, ids: [String]) -> LessonServerProgress {
+        let current = store[lessonID]?.1 ?? []
+        store[lessonID] = (position, current.union(ids))
+        return progress(lessonID: lessonID)
     }
 }
