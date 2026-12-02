@@ -144,7 +144,7 @@ struct DictationView: View {
             Text("GÕ NHỮNG GÌ BẠN NGHE ĐƯỢC")
                 .font(.caption.weight(.bold))
                 .foregroundStyle(AppColor.textSecondary)
-            TextField("", text: $viewModel.typed, prompt: Text("Gõ câu bạn nghe được…").foregroundStyle(AppColor.textTertiary), axis: .vertical)
+            TextField("", text: $viewModel.typed, axis: .vertical)
                 .font(.hanzi(20, weight: .regular))
                 .lineLimit(1...3)
                 .autocorrectionDisabled()
@@ -153,7 +153,17 @@ struct DictationView: View {
                 .disabled(viewModel.isChecked)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
-                .frame(minHeight: 56, alignment: .topLeading)
+                .frame(minHeight: 56, alignment: .leading)
+                .overlay(alignment: .leading) {
+                    if viewModel.typed.isEmpty {
+                        Text("Gõ câu bạn nghe được…")
+                            .font(.body)
+                            .foregroundStyle(AppColor.textTertiary)
+                            .padding(.horizontal, 14)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
                 .outlinedSurface(
                     cornerRadius: 16,
                     borderColor: isInputFocused ? AppColor.brand : AppColor.fieldBorder,
