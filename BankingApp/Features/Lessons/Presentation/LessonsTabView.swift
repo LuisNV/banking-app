@@ -227,10 +227,12 @@ private struct LessonCard: View {
         VStack(alignment: .leading, spacing: 6) {
             LessonCover(lesson: lesson)
                 .frame(width: 176, height: 100)
+            // Không giữ chỗ cho dòng thứ hai: tên ngắn thì thanh tiến độ nằm sát ngay dưới.
             Text(lesson.title)
                 .font(.subheadline.weight(.semibold))
-                .lineLimit(2, reservesSpace: true)
+                .lineLimit(2)
                 .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 6) {
                 ProgressView(value: lesson.sentenceCount == 0 ? 0 : Double(done) / Double(lesson.sentenceCount))
                     .tint(done >= lesson.sentenceCount && done > 0 ? AppColor.success : AppColor.brand)
