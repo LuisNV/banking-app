@@ -29,7 +29,10 @@ struct LessonDetailView: View {
     @ViewBuilder
     private var media: some View {
         if let player = viewModel.player {
-            LessonPlayerView(player: player)
+            LessonPlayerView(player: player, cover: viewModel.detail?.summary ?? viewModel.summary) {
+                // Xem cả đoạn video từ đầu.
+                player.play(from: 0, to: nil)
+            }
         } else {
             LessonCover(lesson: viewModel.summary)
                 .aspectRatio(16 / 9, contentMode: .fit)

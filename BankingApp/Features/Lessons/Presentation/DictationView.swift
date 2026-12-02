@@ -18,7 +18,9 @@ struct DictationView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if let player = viewModel.player {
-                        LessonPlayerView(player: player)
+                        LessonPlayerView(player: player, cover: viewModel.detail.summary) {
+                            viewModel.playCurrent()
+                        }
                     }
                     controls
                     input

@@ -11,7 +11,11 @@ import WebKit
 final class LessonPlayer {
     let media: LessonMedia
     private(set) var isReady = false
-    private(set) var isPlaying = false
+    private(set) var isPlaying = false {
+        didSet { if isPlaying { hasStarted = true } }
+    }
+    /// Đã phát lần nào chưa: chưa phát thì hiện ảnh bìa của bài đè lên khung video.
+    private(set) var hasStarted = false
     private(set) var errorMessage: String?
     var rate: Double = 1 {
         didSet { applyRate() }
@@ -127,9 +131,13 @@ final class LessonPlayer {
     }
 }
 
-/// Khung video 16:9 của bài nghe.
+/// Khung video 16:9 của bài nghe. Trước lần phát đầu, ảnh bìa của bài (giống thẻ ở danh sách)
+/// nằm đè lên khung video kèm nút phát; bắt đầu phát thì ảnh bìa ẩn đi, trình phát luôn hiện.
 struct LessonPlayerView: View {
     let player: LessonPlayer
+    var cover: LessonSummary?
+    /// Chạm nút phát trên ảnh bìa.
+    var onPlay: () -> Void = {}
 
     var body: some View {
         ZStack {
@@ -141,6 +149,33 @@ struct LessonPlayerView: View {
                 if let avPlayer = player.avPlayer {
                     VideoPlayer(player: avPlayer)
                 }
+            }
+            if let cover, !player.hasStarted, player.errorMessage == nil {
+                Button(action: onPlay) {
+                    ZStack {
+                        LessonCover(lesson: cover, showsBadges: false)
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 24, weight: .bold))
+                            .foregroundStyle(AppColor.brand)
+                            .frame(width: 60, height: 60)
+                            .background(Circle().fill(.white.opacity(0.92)))
+                            .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
+                        if !cover.duration.isEmpty {
+                            Text(cover.duration)
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 8)
+                                .frame(height: 22)
+                                .background(Capsule().fill(.black.opacity(0.55)))
+                                .padding(10)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .transition(.opacity)
+                .accessibilityLabel("Phát video")
             }
             if let error = player.errorMessage {
                 VStack(spacing: 8) {
@@ -155,6 +190,7 @@ struct LessonPlayerView: View {
         }
         .aspectRatio(16 / 9, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .animation(.easeOut(duration: 0.25), value: player.hasStarted)
     }
 }
 

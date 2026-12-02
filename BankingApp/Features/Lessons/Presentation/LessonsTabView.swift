@@ -158,6 +158,8 @@ struct LessonsTabView: View {
 struct LessonCover: View {
     let lesson: LessonSummary
     var compact = false
+    /// Nhãn lượt nghe / HSK / thời lượng (thẻ ở danh sách).
+    var showsBadges = true
 
     static let palettes: [[Color]] = [
         [Color(hex: 0x60A5FA), Color(hex: 0x2563EB)],
@@ -174,13 +176,13 @@ struct LessonCover: View {
         ZStack {
             LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
             Text(lesson.coverText)
-                .font(.hanzi(compact ? 20 : 26, weight: .bold))
+                .font(.hanzi(compact ? 20 : (showsBadges ? 26 : 40), weight: .bold))
                 .foregroundStyle(.white.opacity(0.95))
                 .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
                 .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.5)
                 .padding(.horizontal, 10)
-            if !compact {
+            if !compact && showsBadges {
                 VStack {
                     HStack {
                         badge(Label(lesson.listenCount, systemImage: "headphones"), dark: true)
