@@ -100,6 +100,7 @@ private struct ForgotIdentifierStep: View {
                 VStack(alignment: .leading, spacing: 6) {
                     FormField(
                         "Email / Số điện thoại",
+                        placeholder: "Email hoặc số điện thoại",
                         text: Binding(
                             get: { viewModel.identifier },
                             set: { viewModel.identifier = $0; viewModel.didEditIdentifier() }
@@ -258,6 +259,7 @@ private struct ForgotNewPasswordStep: View {
                     VStack(alignment: .leading, spacing: 6) {
                         FormField(
                             "Mật khẩu mới",
+                            placeholder: "Ít nhất 8 ký tự",
                             text: binding(\.newPassword, field: .new),
                             status: viewModel.status(for: .new),
                             isSecure: true,
@@ -275,6 +277,7 @@ private struct ForgotNewPasswordStep: View {
                     VStack(alignment: .leading, spacing: 6) {
                         FormField(
                             "Nhập lại mật khẩu mới",
+                            placeholder: "Nhập lại mật khẩu mới",
                             text: binding(\.confirmPassword, field: .confirm),
                             status: viewModel.status(for: .confirm),
                             isSecure: true,

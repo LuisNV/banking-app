@@ -17,6 +17,7 @@ struct RegisterInfoStep: View {
                 VStack(spacing: 16) {
                     FormField(
                         "Họ và tên",
+                        placeholder: "Vd. Nguyễn Minh Anh",
                         text: $viewModel.fullName,
                         status: viewModel.status(for: .fullName),
                         textContentType: .name,
@@ -28,6 +29,7 @@ struct RegisterInfoStep: View {
 
                     FormField(
                         "Email",
+                        placeholder: "ten@email.com",
                         text: $viewModel.email,
                         status: viewModel.status(for: .email),
                         textContentType: .emailAddress,
@@ -39,6 +41,7 @@ struct RegisterInfoStep: View {
 
                     FormField(
                         "Số điện thoại",
+                        placeholder: "Vd. 0901 234 567",
                         text: $viewModel.phone,
                         status: viewModel.status(for: .phone),
                         textContentType: .telephoneNumber,

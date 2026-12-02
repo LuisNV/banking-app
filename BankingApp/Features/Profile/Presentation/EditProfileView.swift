@@ -16,6 +16,7 @@ struct EditProfileView: View {
                 field(.fullName) {
                     FormField(
                         "Họ và tên",
+                        placeholder: "Vd. Nguyễn Minh Anh",
                         text: binding(\.fullName, field: .fullName),
                         status: viewModel.status(for: .fullName),
                         textContentType: .name,
@@ -29,6 +30,7 @@ struct EditProfileView: View {
                 field(.phone) {
                     FormField(
                         "Số điện thoại",
+                        placeholder: "Vd. 0901 234 567",
                         text: binding(\.phone, field: .phone),
                         status: viewModel.status(for: .phone),
                         textContentType: .telephoneNumber,
@@ -41,6 +43,7 @@ struct EditProfileView: View {
                 field(.email) {
                     FormField(
                         "Email",
+                        placeholder: "ten@email.com",
                         text: binding(\.email, field: .email),
                         status: viewModel.status(for: .email),
                         textContentType: .emailAddress,
@@ -60,6 +63,7 @@ struct EditProfileView: View {
                 field(.address) {
                     FormField(
                         "Địa chỉ",
+                        placeholder: "Số nhà, đường, phường/xã, tỉnh/thành",
                         text: binding(\.address, field: .address),
                         status: viewModel.status(for: .address) == .invalid ? .invalid : .none,
                         textContentType: .fullStreetAddress,
@@ -222,6 +226,7 @@ private struct PasswordConfirmSheet: View {
             VStack(alignment: .leading, spacing: 6) {
                 FormField(
                     "Mật khẩu hiện tại",
+                    placeholder: "Nhập mật khẩu đang dùng",
                     text: $viewModel.currentPassword,
                     status: viewModel.passwordError == nil ? .none : .invalid,
                     isSecure: true,

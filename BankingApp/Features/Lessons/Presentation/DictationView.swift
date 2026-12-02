@@ -144,7 +144,7 @@ struct DictationView: View {
             Text("GÕ NHỮNG GÌ BẠN NGHE ĐƯỢC")
                 .font(.caption.weight(.bold))
                 .foregroundStyle(AppColor.textSecondary)
-            TextField("", text: $viewModel.typed, axis: .vertical)
+            TextField("", text: $viewModel.typed, prompt: Text("Gõ câu bạn nghe được…").foregroundStyle(AppColor.textTertiary), axis: .vertical)
                 .font(.hanzi(20, weight: .regular))
                 .lineLimit(1...3)
                 .autocorrectionDisabled()

@@ -60,11 +60,14 @@ struct FormField: View {
     var submitLabel: SubmitLabel = .next
     var isMultiline = false
     var onSubmit: () -> Void = {}
+    /// Chữ gợi ý màu xám khi ô trống (vd. "ten@email.com"). `nil`: không hiện.
+    var placeholder: String?
     /// Ô đang được nhập (bên gọi biết qua `@FocusState`) để vẽ viền xanh.
     var isFocused = false
 
     init(
         _ title: String,
+        placeholder: String? = nil,
         text: Binding<String>,
         status: FormFieldStatus = .none,
         isSecure: Bool = false,
@@ -78,6 +81,7 @@ struct FormField: View {
         isFocused: Bool = false
     ) {
         self.title = title
+        self.placeholder = placeholder
         self._text = text
         self.status = status
         self.isSecure = isSecure
@@ -126,13 +130,17 @@ struct FormField: View {
     @ViewBuilder
     private var input: some View {
         if isSecure && !isRevealed {
-            SecureField(title, text: $text, prompt: Text(""))
+            SecureField(title, text: $text, prompt: prompt)
         } else if isMultiline {
-            TextField(title, text: $text, prompt: Text(""), axis: .vertical)
+            TextField(title, text: $text, prompt: prompt, axis: .vertical)
                 .lineLimit(1...4)
         } else {
-            TextField(title, text: $text, prompt: Text(""))
+            TextField(title, text: $text, prompt: prompt)
         }
+    }
+
+    private var prompt: Text {
+        Text(placeholder ?? "").foregroundStyle(AppColor.textTertiary)
     }
 
     @ViewBuilder

@@ -140,6 +140,7 @@ private struct ChangeEmailSheet: View {
             VStack(alignment: .leading, spacing: 6) {
                 FormField(
                     "Email mới",
+                    placeholder: "ten@email.com",
                     text: $viewModel.newEmail,
                     status: viewModel.changeEmailError == nil ? .none : .invalid,
                     textContentType: .emailAddress,

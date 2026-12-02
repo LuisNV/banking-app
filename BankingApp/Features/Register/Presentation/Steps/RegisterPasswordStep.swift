@@ -19,6 +19,7 @@ struct RegisterPasswordStep: View {
                 VStack(alignment: .leading, spacing: 16) {
                     FormField(
                         "Mật khẩu",
+                        placeholder: "Ít nhất 8 ký tự",
                         text: $viewModel.password,
                         isSecure: true,
                         isRevealed: $viewModel.isPasswordVisible,
@@ -32,6 +33,7 @@ struct RegisterPasswordStep: View {
 
                     FormField(
                         "Nhập lại mật khẩu",
+                        placeholder: "Nhập lại mật khẩu vừa tạo",
                         text: $viewModel.confirmPassword,
                         status: viewModel.confirmStatus,
                         isSecure: true,

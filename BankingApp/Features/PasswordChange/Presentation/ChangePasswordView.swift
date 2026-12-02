@@ -92,6 +92,7 @@ private struct ChangePasswordFormStep: View {
                 VStack(alignment: .leading, spacing: 6) {
                     FormField(
                         "Mật khẩu hiện tại",
+                        placeholder: "Nhập mật khẩu đang dùng",
                         text: binding(\.currentPassword, field: .current),
                         status: viewModel.status(for: .current),
                         isSecure: true,
@@ -116,6 +117,7 @@ private struct ChangePasswordFormStep: View {
                 VStack(alignment: .leading, spacing: 6) {
                     FormField(
                         "Mật khẩu mới",
+                        placeholder: "Ít nhất 8 ký tự",
                         text: binding(\.newPassword, field: .new),
                         status: viewModel.status(for: .new),
                         isSecure: true,
@@ -133,6 +135,7 @@ private struct ChangePasswordFormStep: View {
                 VStack(alignment: .leading, spacing: 6) {
                     FormField(
                         "Nhập lại mật khẩu mới",
+                        placeholder: "Nhập lại mật khẩu mới",
                         text: binding(\.confirmPassword, field: .confirm),
                         status: viewModel.status(for: .confirm),
                         isSecure: true,

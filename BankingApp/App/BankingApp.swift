@@ -10,6 +10,8 @@ struct BankingApp: App {
         WindowGroup {
             RootView()
                 .tint(AppColor.brand)
+                // Chạm ra ngoài ô nhập ở mọi màn (kể cả sheet) thì hạ bàn phím.
+                .onAppear { DispatchQueue.main.async { KeyboardDismissal.shared.install() } }
         }
     }
 }

@@ -110,6 +110,7 @@ struct LoginView: View {
         VStack(spacing: 16) {
             FormField(
                 "Email / Số điện thoại",
+                placeholder: "Email hoặc số điện thoại",
                 text: $viewModel.username,
                 textContentType: .username,
                 keyboardType: .emailAddress,
@@ -121,6 +122,7 @@ struct LoginView: View {
 
             FormField(
                 "Mật khẩu",
+                placeholder: "Nhập mật khẩu",
                 text: $viewModel.password,
                 isSecure: true,
                 isRevealed: $viewModel.isPasswordVisible,
