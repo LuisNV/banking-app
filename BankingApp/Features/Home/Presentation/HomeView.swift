@@ -15,7 +15,9 @@ struct HomeView: View {
                 HomeDashboardView(viewModel: viewModel)
             case .profile:
                 ProfileTabView(viewModel: viewModel)
-            case .lessons, .review:
+            case .lessons:
+                LessonsTabView(homeViewModel: viewModel)
+            case .review:
                 ComingSoonTabView(tab: viewModel.selectedTab)
             }
         }
