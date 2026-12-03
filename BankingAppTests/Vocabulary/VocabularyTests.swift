@@ -63,12 +63,9 @@ final class MockVocabularyRepositoryTests: XCTestCase {
         let quiz = try await repository.createQuiz(config)
 
         for question in quiz.questions {
-            if question.word.hanzi.count < 2 {
-                // Từ một chữ đổi sang Nghĩa → Hán.
-                XCTAssertEqual(question.type, .meaningToHanzi)
-                continue
-            }
+            // Kể cả từ một chữ.
             XCTAssertEqual(question.type, .buildWord)
+            XCTAssertEqual(question.slotCount, question.word.hanzi.count)
             XCTAssertEqual(question.correctOptionID, question.word.hanzi)
             XCTAssertLessThanOrEqual(question.options.count, QuizGenerator.buildTileCount)
             XCTAssertEqual(Set(question.options.map(\.id)).count, question.options.count)

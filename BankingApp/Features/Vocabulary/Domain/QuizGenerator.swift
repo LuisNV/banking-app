@@ -15,11 +15,8 @@ enum QuizGenerator {
         // Phạm vi ít từ hơn số câu: lặp lại từ (thường khác dạng câu) cho đủ.
         while picked.count < config.questionCount { picked += pool.shuffled() }
         let questions = picked.prefix(config.questionCount).enumerated().map { index, word in
-            var type = types.randomElement()!
-            // Từ một chữ không ghép được: đổi sang dạng khác đang bật (không có thì Nghĩa → Hán).
-            if type == .buildWord && word.hanzi.count < 2 {
-                type = types.filter { $0 != .buildWord }.randomElement() ?? .meaningToHanzi
-            }
+            // Ghép chữ dùng cho cả từ một chữ (chọn đúng 1 ô trong lưới).
+            let type = types.randomElement()!
             return type == .buildWord
                 ? makeBuildQuestion(id: "q\(index)", word: word, levelWords: levelWords)
                 : makeQuestion(id: "q\(index)", word: word, type: type, levelWords: levelWords)
