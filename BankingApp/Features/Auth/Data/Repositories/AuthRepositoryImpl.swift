@@ -13,9 +13,13 @@ final class AuthRepositoryImpl: AuthRepository {
 
     func login(username: String, password: String) async throws -> AuthSession {
         do {
+            let info = device.current
             let request = LoginRequestDTO(
                 email: username.trimmingCharacters(in: .whitespacesAndNewlines),
-                password: password
+                password: password,
+                deviceId: info.id,
+                deviceName: info.name,
+                platform: info.platform
             )
             let dto = try await remote.login(request)
             let session = dto.toDomain()
