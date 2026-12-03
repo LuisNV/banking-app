@@ -109,8 +109,8 @@ struct LoginView: View {
     private var form: some View {
         VStack(spacing: 16) {
             FormField(
-                "Email / Số điện thoại",
-                placeholder: "Email hoặc số điện thoại",
+                "Email",
+                placeholder: "Nhập email",
                 text: $viewModel.username,
                 textContentType: .username,
                 keyboardType: .emailAddress,
