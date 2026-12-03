@@ -2,37 +2,41 @@ import SwiftUI
 import UIKit
 
 extension View {
-    /// Thanh dưới cùng (footer, nút chính…) đứng yên ở đáy màn hình khi bàn phím bật lên.
+    /// Thanh dưới cùng (footer, nút chính…) không bị bàn phím đẩy lên.
     ///
-    /// Thay cho `.safeAreaInset(edge: .bottom)`: inset mặc định bám theo mép trên bàn phím nên
-    /// cả footer bị đẩy lên. Ở đây footer bỏ qua vùng bàn phím (bị bàn phím che), còn nội dung
-    /// vẫn né bàn phím để ô đang nhập không bị che.
+    /// Thay cho `.safeAreaInset(edge: .bottom)`: inset mặc định bám theo mép trên bàn phím nên cả
+    /// footer bị đẩy lên đè nội dung. Ở đây khi bàn phím mở thì footer được ẩn (vốn dĩ nó nằm dưới
+    /// bàn phím), hạ bàn phím thì hiện lại đúng chỗ cũ.
     func keyboardStableBottomBar<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
-        modifier(KeyboardStableBottomBar(bar: bar()))
+        safeAreaInset(edge: .bottom, spacing: 0) {
+            bar().hiddenWhileKeyboardVisible()
+        }
+    }
+
+    /// Ẩn hẳn view (không chiếm chỗ) trong lúc bàn phím đang mở.
+    func hiddenWhileKeyboardVisible() -> some View {
+        modifier(HiddenWhileKeyboardVisible())
     }
 }
 
-private struct KeyboardStableBottomBar<Bar: View>: ViewModifier {
-    let bar: Bar
-    @State private var barHeight: CGFloat = 0
+private struct HiddenWhileKeyboardVisible: ViewModifier {
     @State private var isKeyboardVisible = false
 
     func body(content: Content) -> some View {
-        ZStack(alignment: .bottom) {
-            content
-                // Khi bàn phím lên, footer nằm dưới bàn phím nên không cần chừa chỗ nữa.
-                .safeAreaPadding(.bottom, isKeyboardVisible ? 0 : barHeight)
-
-            bar
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
-                .frame(maxHeight: .infinity, alignment: .bottom)
-                .ignoresSafeArea(.keyboard, edges: .bottom)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            isKeyboardVisible = true
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            isKeyboardVisible = false
-        }
+        // Giữ view trong cây (để vẫn nhận thông báo bàn phím), chỉ thu chiều cao về 0.
+        content
+            .opacity(isKeyboardVisible ? 0 : 1)
+            .frame(height: isKeyboardVisible ? 0 : nil, alignment: .top)
+            .clipped()
+            .allowsHitTesting(!isKeyboardVisible)
+            .accessibilityHidden(isKeyboardVisible)
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { note in
+                // Bàn phím phần cứng/thu nhỏ chỉ hiện thanh gợi ý ngắn: không tính là "đang mở".
+                let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect ?? .zero
+                isKeyboardVisible = frame.height > 120
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                isKeyboardVisible = false
+            }
     }
 }

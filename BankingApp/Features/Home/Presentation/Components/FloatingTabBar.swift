@@ -79,6 +79,7 @@ extension View {
             Color.clear
                 .frame(height: FloatingTabBar.reservedHeight)
                 .allowsHitTesting(false)
+                .hiddenWhileKeyboardVisible()
         }
     }
 }

@@ -27,6 +27,7 @@ struct HomeView: View {
             if !viewModel.isTabBarHidden {
                 FloatingTabBar(selection: $viewModel.selectedTab)
                     .padding(.bottom, FloatingTabBar.bottomPadding)
+                    .hiddenWhileKeyboardVisible()
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
