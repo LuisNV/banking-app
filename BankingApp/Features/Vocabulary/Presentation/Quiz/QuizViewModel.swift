@@ -25,6 +25,8 @@ final class QuizViewModel {
     private(set) var quiz: Quiz?
     private(set) var index = 0
     private(set) var selectedOptionID: String?
+    /// Ghép chữ: các ô đã chọn, theo thứ tự ghép.
+    private(set) var builtTileIDs: [String] = []
     private(set) var answers: [QuizAnswer] = []
     private(set) var startedAt = Date()
     private(set) var finishedAt: Date?
@@ -60,7 +62,9 @@ final class QuizViewModel {
         return quiz.questions.compactMap { question in
             guard let answer = answers.first(where: { $0.questionID == question.id }),
                   answer.optionID != question.correctOptionID else { return nil }
-            let chosen = question.options.first { $0.id == answer.optionID }?.text ?? "—"
+            let chosen = question.type == .buildWord
+                ? answer.optionID
+                : question.options.first { $0.id == answer.optionID }?.text ?? "—"
             return WrongAnswer(word: question.word, chosenText: chosen, type: question.type)
         }
     }
@@ -96,6 +100,43 @@ final class QuizViewModel {
         ))
     }
 
+    // MARK: Ghép chữ
+
+    /// Các ô đã ghép (theo thứ tự).
+    var builtTiles: [QuizOption] {
+        guard let question else { return [] }
+        return builtTileIDs.compactMap { id in question.options.first { $0.id == id } }
+    }
+
+    var isBuildFull: Bool { builtTileIDs.count >= (question?.slotCount ?? 0) }
+
+    func pickTile(_ tile: QuizOption) {
+        guard !isAnswered, !isBuildFull, !builtTileIDs.contains(tile.id) else { return }
+        builtTileIDs.append(tile.id)
+    }
+
+    func removeBuiltTile(at index: Int) {
+        guard !isAnswered, builtTileIDs.indices.contains(index) else { return }
+        builtTileIDs.remove(at: index)
+    }
+
+    func clearBuiltTiles() {
+        guard !isAnswered else { return }
+        builtTileIDs = []
+    }
+
+    /// Chấm câu Ghép chữ: câu trả lời là các chữ đã chọn nối lại.
+    func checkBuild() {
+        guard !isAnswered, isBuildFull, let question else { return }
+        let text = builtTiles.map(\.text).joined()
+        selectedOptionID = text
+        answers.append(QuizAnswer(
+            questionID: question.id,
+            optionID: text,
+            elapsed: Date().timeIntervalSince(questionShownAt)
+        ))
+    }
+
     func next() async {
         guard isAnswered else { return }
         if isLastQuestion {
@@ -103,6 +144,7 @@ final class QuizViewModel {
         } else {
             index += 1
             selectedOptionID = nil
+            builtTileIDs = []
             questionShownAt = Date()
             playIfAudio()
         }

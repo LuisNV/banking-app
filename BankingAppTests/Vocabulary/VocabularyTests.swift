@@ -56,6 +56,42 @@ final class MockVocabularyRepositoryTests: XCTestCase {
         }
     }
 
+    func test_createQuiz_buildWord_tilesContainAnswerChars_noDuplicates() async throws {
+        var config = QuizConfig()
+        config.questionCount = 30
+        config.types = [.buildWord]
+        let quiz = try await repository.createQuiz(config)
+
+        for question in quiz.questions {
+            if question.word.hanzi.count < 2 {
+                // Từ một chữ đổi sang Nghĩa → Hán.
+                XCTAssertEqual(question.type, .meaningToHanzi)
+                continue
+            }
+            XCTAssertEqual(question.type, .buildWord)
+            XCTAssertEqual(question.correctOptionID, question.word.hanzi)
+            XCTAssertLessThanOrEqual(question.options.count, QuizGenerator.buildTileCount)
+            XCTAssertEqual(Set(question.options.map(\.id)).count, question.options.count)
+            var remaining = question.options.map(\.text)
+            for character in question.word.hanzi.map(String.init) {
+                let index = try XCTUnwrap(remaining.firstIndex(of: character), "Thiếu chữ \(character)")
+                remaining.remove(at: index)
+            }
+            // Chữ nhiễu không trùng chữ của đáp án và không lặp lại.
+            XCTAssertTrue(Set(remaining).isDisjoint(with: Set(question.word.hanzi.map(String.init))))
+            XCTAssertEqual(Set(remaining).count, remaining.count)
+        }
+    }
+
+    func test_buildWord_correctCount_comparesJoinedText() throws {
+        let word = try XCTUnwrap(MockVocabularyData.hsk1.first { $0.hanzi.count == 2 })
+        let question = QuizGenerator.makeBuildQuestion(id: "q0", word: word, levelWords: MockVocabularyData.hsk1)
+        let quiz = Quiz(id: "x", questions: [question])
+        XCTAssertEqual(QuizGenerator.correctCount(quiz, answers: [QuizAnswer(questionID: "q0", optionID: word.hanzi, elapsed: 1)]), 1)
+        let reversed = String(word.hanzi.reversed())
+        XCTAssertEqual(QuizGenerator.correctCount(quiz, answers: [QuizAnswer(questionID: "q0", optionID: reversed + "x", elapsed: 1)]), 0)
+    }
+
     func test_createQuiz_emptyScope_throws() async throws {
         // Hai từ chưa ai học: phạm vi "Đã thuộc" rỗng.
         let empty = MockVocabularyRepository(words: MockVocabularyData.hsk1.filter { ["hsk1-erzi", "hsk1-nver"].contains($0.id) })
@@ -98,6 +134,7 @@ final class QuizViewModelTests: XCTestCase {
     func test_selectThenNext_throughAllQuestions_showsResult() async throws {
         var config = QuizConfig()
         config.questionCount = 3
+        config.types = [.hanziToMeaning, .meaningToHanzi, .audioToHanzi]
         let viewModel = QuizViewModel(config: config, repository: MockVocabularyRepository(), pronunciation: SilentPronunciation())
 
         await viewModel.start()
@@ -119,13 +156,45 @@ final class QuizViewModelTests: XCTestCase {
     }
 
     func test_cannotChangeAnswer_afterSelecting() async throws {
-        let viewModel = QuizViewModel(config: QuizConfig(), repository: MockVocabularyRepository(), pronunciation: SilentPronunciation())
+        var config = QuizConfig()
+        config.types = [.hanziToMeaning]
+        let viewModel = QuizViewModel(config: config, repository: MockVocabularyRepository(), pronunciation: SilentPronunciation())
         await viewModel.start()
         let question = try XCTUnwrap(viewModel.question)
         viewModel.select(question.options[0])
         viewModel.select(question.options[1])
         XCTAssertEqual(viewModel.selectedOptionID, question.options[0].id)
         XCTAssertEqual(viewModel.answers.count, 1)
+    }
+
+    func test_buildWord_pickRemoveCheck() async throws {
+        let twoCharWords = MockVocabularyData.hsk1.filter { $0.hanzi.count == 2 }
+        var config = QuizConfig()
+        config.questionCount = 1
+        config.types = [.buildWord]
+        let viewModel = QuizViewModel(config: config, repository: MockVocabularyRepository(words: twoCharWords), pronunciation: SilentPronunciation())
+        await viewModel.start()
+        let question = try XCTUnwrap(viewModel.question)
+        XCTAssertEqual(question.type, .buildWord)
+
+        // Chọn sai thứ tự rồi bỏ ra, chọn lại đúng.
+        let chars = question.word.hanzi.map(String.init)
+        let first = try XCTUnwrap(question.options.first { $0.text == chars[0] })
+        let second = try XCTUnwrap(question.options.first { $0.text == chars[1] && $0.id != first.id })
+        viewModel.pickTile(second)
+        viewModel.pickTile(second)
+        XCTAssertEqual(viewModel.builtTileIDs, [second.id])
+        viewModel.checkBuild()
+        XCTAssertFalse(viewModel.isAnswered, "Chưa đủ ô thì chưa chấm")
+        viewModel.removeBuiltTile(at: 0)
+        viewModel.pickTile(first)
+        viewModel.pickTile(second)
+        XCTAssertTrue(viewModel.isBuildFull)
+        viewModel.checkBuild()
+
+        XCTAssertTrue(viewModel.isAnswered)
+        XCTAssertTrue(viewModel.isCorrect)
+        XCTAssertEqual(viewModel.answers.first?.optionID, question.word.hanzi)
     }
 }
 

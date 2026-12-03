@@ -15,7 +15,14 @@ enum QuizGenerator {
         // Phạm vi ít từ hơn số câu: lặp lại từ (thường khác dạng câu) cho đủ.
         while picked.count < config.questionCount { picked += pool.shuffled() }
         let questions = picked.prefix(config.questionCount).enumerated().map { index, word in
-            makeQuestion(id: "q\(index)", word: word, type: types.randomElement()!, levelWords: levelWords)
+            var type = types.randomElement()!
+            // Từ một chữ không ghép được: đổi sang dạng khác đang bật (không có thì Nghĩa → Hán).
+            if type == .buildWord && word.hanzi.count < 2 {
+                type = types.filter { $0 != .buildWord }.randomElement() ?? .meaningToHanzi
+            }
+            return type == .buildWord
+                ? makeBuildQuestion(id: "q\(index)", word: word, levelWords: levelWords)
+                : makeQuestion(id: "q\(index)", word: word, type: type, levelWords: levelWords)
         }
         return Quiz(id: UUID().uuidString, questions: questions)
     }
@@ -44,6 +51,34 @@ enum QuizGenerator {
             + distractors.enumerated().map { QuizOption(id: "\(id)-\($0.offset)", text: $0.element) })
             .shuffled()
         return QuizQuestion(id: id, type: type, word: word, options: options, correctOptionID: correctID)
+    }
+
+    /// Số ô chữ trong lưới Ghép chữ (4 cột × 3 hàng).
+    static let buildTileCount = 12
+
+    /// Ghép chữ: các chữ của từ + chữ nhiễu, trộn lẫn. Chữ nhiễu ưu tiên lấy từ các từ có chung
+    /// một chữ với đáp án (dễ nhầm), rồi tới các chữ khác cùng cấp; không trùng chữ của đáp án.
+    static func makeBuildQuestion(id: String, word: VocabWord, levelWords: [VocabWord]) -> QuizQuestion {
+        let answer = word.hanzi.map(String.init)
+        let answerSet = Set(answer)
+        let others = levelWords.filter { $0.id != word.id }.shuffled()
+        let related = others.filter { !Set($0.hanzi.map(String.init)).isDisjoint(with: answerSet) }
+        var distractors: [String] = []
+        for candidate in related + others {
+            for character in candidate.hanzi.map(String.init).shuffled()
+            where distractors.count < buildTileCount - answer.count
+                && !answerSet.contains(character) && !distractors.contains(character) && isHan(character) {
+                distractors.append(character)
+            }
+        }
+        let tiles = (answer + distractors).shuffled().enumerated().map {
+            QuizOption(id: "\(id)-t\($0.offset)", text: $0.element)
+        }
+        return QuizQuestion(id: id, type: .buildWord, word: word, options: tiles, correctOptionID: word.hanzi)
+    }
+
+    private static func isHan(_ character: String) -> Bool {
+        character.unicodeScalars.allSatisfy { $0.properties.isIdeographic }
     }
 
     private static func optionText(_ word: VocabWord, type: QuizQuestionType) -> String {

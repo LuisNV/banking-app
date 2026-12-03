@@ -109,19 +109,24 @@ private struct QuizQuestionScreen: View {
                         .foregroundStyle(AppColor.textSecondary)
                         .padding(.top, 14)
                     prompt
-                        .frame(height: 150)
-                    LazyVGrid(columns: columns, spacing: 12) {
-                        ForEach(question.options) { option in
-                            QuizOptionButton(
-                                option: option,
-                                isHanzi: question.optionsAreHanzi,
-                                state: state(of: option)
-                            ) {
-                                withAnimation(.easeOut(duration: 0.2)) { viewModel.select(option) }
+                        .frame(height: question.type == .buildWord ? 72 : 150)
+                    if question.type == .buildWord {
+                        BuildWordBoard(viewModel: viewModel, question: question)
+                            .padding(.top, 12)
+                    } else {
+                        LazyVGrid(columns: columns, spacing: 12) {
+                            ForEach(question.options) { option in
+                                QuizOptionButton(
+                                    option: option,
+                                    isHanzi: question.optionsAreHanzi,
+                                    state: state(of: option)
+                                ) {
+                                    withAnimation(.easeOut(duration: 0.2)) { viewModel.select(option) }
+                                }
                             }
                         }
+                        .padding(.top, 6)
                     }
-                    .padding(.top, 6)
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 16)
@@ -160,6 +165,7 @@ private struct QuizQuestionScreen: View {
         case .hanziToMeaning: return "Từ này nghĩa là gì?"
         case .meaningToHanzi: return "Chọn chữ Hán đúng"
         case .audioToHanzi: return "Nghe và chọn chữ Hán"
+        case .buildWord: return "Ghép các chữ Hán thành từ có nghĩa"
         }
     }
 
@@ -173,7 +179,7 @@ private struct QuizQuestionScreen: View {
                 .minimumScaleFactor(0.5)
                 .lineLimit(1)
                 .accessibilityLabel("Chữ \(question.word.hanzi)")
-        case .meaningToHanzi:
+        case .meaningToHanzi, .buildWord:
             Text("“\(question.word.meaning)”")
                 .font(.largeTitle.bold())
                 .multilineTextAlignment(.center)
@@ -220,6 +226,28 @@ private struct QuizQuestionScreen: View {
                 onNext: { Task { await viewModel.next() } }
             )
             .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if question.type == .buildWord {
+            HStack(spacing: 12) {
+                Button {
+                    withAnimation(.easeOut(duration: 0.15)) { viewModel.clearBuiltTiles() }
+                } label: {
+                    Image(systemName: "arrow.counterclockwise")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(AppColor.textPrimary)
+                        .frame(width: AppMetrics.pillButtonHeight, height: AppMetrics.pillButtonHeight)
+                        .outlinedSurface(Circle())
+                }
+                .buttonStyle(.plain)
+                .disabled(viewModel.builtTileIDs.isEmpty)
+                .accessibilityLabel("Xoá hết")
+                Button("Kiểm tra") {
+                    withAnimation(.easeOut(duration: 0.2)) { viewModel.checkBuild() }
+                }
+                .buttonStyle(PrimaryButtonStyle(isPill: true))
+                .disabled(!viewModel.isBuildFull)
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 8)
         } else {
             VStack(spacing: 12) {
                 Text("Chạm vào một đáp án")
@@ -232,6 +260,122 @@ private struct QuizQuestionScreen: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 8)
         }
+    }
+}
+
+/// Ghép chữ: khay các ô đã chọn (chạm để bỏ ra) và lưới 4 cột các ô chữ Hán.
+private struct BuildWordBoard: View {
+    let viewModel: QuizViewModel
+    let question: QuizQuestion
+
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 4)
+    private let correctText = Color(hex: 0x1E7A37)
+    private let wrongText = Color(hex: 0xC4271C)
+
+    private var built: [QuizOption] { viewModel.builtTiles }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            tray
+            Text(hint)
+                .font(.footnote)
+                .foregroundStyle(AppColor.textTertiary)
+                .padding(.top, 8)
+            LazyVGrid(columns: columns, spacing: 10) {
+                ForEach(question.options) { tile in
+                    let used = viewModel.builtTileIDs.contains(tile.id)
+                    Button {
+                        withAnimation(.easeOut(duration: 0.15)) { viewModel.pickTile(tile) }
+                    } label: {
+                        tileFace(tile.text, used: used)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(used || viewModel.isAnswered)
+                    .accessibilityLabel(tile.text)
+                    .accessibilityHidden(used)
+                }
+            }
+            .padding(.top, 18)
+        }
+    }
+
+    private var tray: some View {
+        HStack(spacing: 10) {
+            ForEach(0..<question.slotCount, id: \.self) { slot in
+                if slot < built.count {
+                    Button {
+                        withAnimation(.easeOut(duration: 0.15)) { viewModel.removeBuiltTile(at: slot) }
+                    } label: {
+                        Text(built[slot].text)
+                            .font(.hanzi(34))
+                            .foregroundStyle(slotTextColor)
+                            .frame(width: 66, height: 66)
+                            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(AppColor.background))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .strokeBorder(slotBorder, lineWidth: viewModel.isAnswered ? 2 : 1.5)
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(viewModel.isAnswered)
+                    .accessibilityLabel("Bỏ chữ \(built[slot].text)")
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
+                } else {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(AppColor.fieldBorder, style: StrokeStyle(lineWidth: 2, dash: [6, 5]))
+                        .frame(width: 66, height: 66)
+                        .accessibilityLabel("Ô trống \(slot + 1)")
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 96)
+        .padding(.horizontal, 14)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(trayFill))
+        .overlay {
+            RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(trayBorder, lineWidth: 1.5)
+        }
+    }
+
+    private func tileFace(_ text: String, used: Bool) -> some View {
+        Text(text)
+            .font(.hanzi(30))
+            .foregroundStyle(AppColor.textPrimary)
+            .opacity(used ? 0 : 1)
+            .frame(maxWidth: .infinity, minHeight: 70)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(used ? Color(.secondarySystemBackground) : AppColor.background))
+            .overlay {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(AppColor.cardBorder, style: StrokeStyle(lineWidth: 1.5, dash: used ? [5, 4] : []))
+            }
+            .opacity(viewModel.isAnswered && !used ? 0.5 : 1)
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private var hint: String {
+        if viewModel.isAnswered {
+            return viewModel.isCorrect ? "Ghép đúng thứ tự" : "Bạn ghép: \(built.map(\.text).joined())"
+        }
+        return viewModel.isBuildFull ? "Chạm một chữ ở trên để bỏ ra" : "Chọn \(question.slotCount) chữ theo đúng thứ tự"
+    }
+
+    private var trayFill: Color {
+        guard viewModel.isAnswered else { return Color(.secondarySystemBackground) }
+        return viewModel.isCorrect ? Color(hex: 0xE9F8EE) : Color(hex: 0xFDECEC)
+    }
+
+    private var trayBorder: Color {
+        guard viewModel.isAnswered else { return AppColor.cardBorder }
+        return viewModel.isCorrect ? Color(hex: 0xBFE8CB) : Color(hex: 0xF6C4C0)
+    }
+
+    private var slotBorder: Color {
+        guard viewModel.isAnswered else { return AppColor.fieldBorder }
+        return viewModel.isCorrect ? AppColor.success : AppColor.danger
+    }
+
+    private var slotTextColor: Color {
+        guard viewModel.isAnswered else { return AppColor.textPrimary }
+        return viewModel.isCorrect ? correctText : wrongText
     }
 }
 
@@ -538,7 +682,7 @@ private struct QuizResultScreen: View {
                                 Text("\(item.word.pinyin) · \(item.word.meaning)")
                                     .font(.subheadline.weight(.medium))
                                     .foregroundStyle(AppColor.brand)
-                                Text("Bạn chọn: \(item.chosenText)\(item.type == .audioToHanzi ? " (nghe)" : "")")
+                                Text("\(item.type == .buildWord ? "Bạn ghép" : "Bạn chọn"): \(item.chosenText)\(item.type == .audioToHanzi ? " (nghe)" : "")")
                                     .font(.footnote)
                                     .foregroundStyle(Color(hex: 0xC4271C))
                             }

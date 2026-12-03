@@ -7,6 +7,7 @@ extension QuizQuestionType {
         case .hanziToMeaning: return "Hán → Nghĩa"
         case .meaningToHanzi: return "Nghĩa → Hán"
         case .audioToHanzi: return "Nghe → Hán"
+        case .buildWord: return "Ghép chữ"
         }
     }
 
@@ -15,6 +16,7 @@ extension QuizQuestionType {
         case .hanziToMeaning: return "Xem chữ Hán, chọn nghĩa"
         case .meaningToHanzi: return "Xem nghĩa, chọn chữ Hán"
         case .audioToHanzi: return "Nghe phát âm, chọn chữ Hán"
+        case .buildWord: return "Xem nghĩa, ghép các chữ Hán thành từ"
         }
     }
 
@@ -23,6 +25,7 @@ extension QuizQuestionType {
         case .hanziToMeaning: return "character.book.closed.fill"
         case .meaningToHanzi: return "textformat"
         case .audioToHanzi: return "speaker.wave.2.fill"
+        case .buildWord: return "square.grid.2x2.fill"
         }
     }
 
@@ -31,6 +34,7 @@ extension QuizQuestionType {
         case .hanziToMeaning: return Color(.systemBlue)
         case .meaningToHanzi: return Color(.systemOrange)
         case .audioToHanzi: return Color(.systemPink)
+        case .buildWord: return Color(.systemGreen)
         }
     }
 }

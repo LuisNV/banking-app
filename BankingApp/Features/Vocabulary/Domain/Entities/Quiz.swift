@@ -4,6 +4,8 @@ enum QuizQuestionType: String, CaseIterable, Hashable, Sendable {
     case hanziToMeaning = "HANZI_TO_MEANING"
     case meaningToHanzi = "MEANING_TO_HANZI"
     case audioToHanzi = "AUDIO_TO_HANZI"
+    /// Xem nghĩa, chọn các ô chữ Hán ghép thành từ (đúng thứ tự).
+    case buildWord = "BUILD_WORD"
 }
 
 enum QuizScope: Hashable, Sendable {
@@ -28,8 +30,14 @@ struct QuizQuestion: Identifiable, Hashable, Sendable {
     let id: String
     let type: QuizQuestionType
     let word: VocabWord
+    /// Trắc nghiệm: 4 đáp án. Ghép chữ: các ô chữ Hán (mỗi ô một chữ, gồm chữ của đáp án và chữ nhiễu).
     let options: [QuizOption]
+    /// Trắc nghiệm: id đáp án đúng. Ghép chữ: chính từ cần ghép (`word.hanzi`); câu trả lời
+    /// ghép chữ là các chữ đã chọn nối lại, nên so khớp theo chữ, không theo ô.
     let correctOptionID: String
+
+    /// Số ô cần ghép (Ghép chữ).
+    var slotCount: Int { word.hanzi.count }
 
     /// Đáp án là chữ Hán (Nghĩa → Hán, Nghe → Hán) hay là nghĩa tiếng Việt.
     var optionsAreHanzi: Bool { type != .hanziToMeaning }
