@@ -82,7 +82,7 @@ struct RegisterPasswordStep: View {
             .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .bottom, spacing: 0) { footer }
+        .keyboardStableBottomBar { footer }
         .onAppear { focusedField = .password }
     }
 

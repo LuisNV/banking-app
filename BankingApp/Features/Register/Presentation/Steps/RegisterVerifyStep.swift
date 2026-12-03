@@ -47,7 +47,7 @@ struct RegisterVerifyStep: View {
             .padding(.horizontal, 20)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .safeAreaInset(edge: .bottom, spacing: 0) { footer }
+        .keyboardStableBottomBar { footer }
         .sheet(isPresented: $viewModel.isShowingChangeEmail) {
             ChangeEmailSheet(viewModel: viewModel)
         }

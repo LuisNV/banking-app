@@ -60,7 +60,7 @@ struct LoginView: View {
         .scrollDismissesKeyboard(.interactively)
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .top, spacing: 0) { topBar }
-        .safeAreaInset(edge: .bottom, spacing: 0) { footer }
+        .keyboardStableBottomBar { footer }
         .background(AppColor.background)
     }
 

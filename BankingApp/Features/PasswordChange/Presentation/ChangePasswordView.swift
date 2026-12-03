@@ -179,7 +179,7 @@ private struct ChangePasswordFormStep: View {
             .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .bottom, spacing: 0) { footer }
+        .keyboardStableBottomBar { footer }
         .onAppear { if viewModel.currentPassword.isEmpty { focused = .current } }
     }
 
@@ -290,7 +290,7 @@ private struct ChangePasswordVerifyStep: View {
             .padding(.horizontal, 16)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .safeAreaInset(edge: .bottom, spacing: 0) { footer }
+        .keyboardStableBottomBar { footer }
         .onChange(of: viewModel.code) { _, code in
             if code.count == ChangePasswordUseCase.codeLength {
                 Task { await viewModel.verify() }

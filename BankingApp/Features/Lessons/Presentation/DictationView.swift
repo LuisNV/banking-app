@@ -32,7 +32,7 @@ struct DictationView: View {
                 .padding(.bottom, 16)
             }
             .scrollDismissesKeyboard(.interactively)
-            bottomButtons
+            .keyboardStableBottomBar { bottomButtons }
         }
         .navigationBarBackButtonHidden()
         .toolbar(.hidden, for: .navigationBar)

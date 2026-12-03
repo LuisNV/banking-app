@@ -124,7 +124,7 @@ private struct ForgotIdentifierStep: View {
             .padding(.horizontal, 20)
         }
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        .keyboardStableBottomBar {
             VStack(spacing: 4) {
                 Button(viewModel.isLoading ? "Đang gửi mã…" : "Gửi mã", action: send)
                     .buttonStyle(PrimaryButtonStyle(isLoading: viewModel.isLoading, isPill: true))
@@ -203,7 +203,7 @@ private struct ForgotVerifyStep: View {
             .padding(.horizontal, 16)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        .keyboardStableBottomBar {
             VStack(spacing: 8) {
                 Text("Không thấy email? Kiểm tra thư mục Spam, hoặc kiểm tra lại email / số điện thoại vừa nhập. \(viewModel.codeValidityText)")
                     .font(.footnote)
@@ -316,7 +316,7 @@ private struct ForgotNewPasswordStep: View {
             .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        .keyboardStableBottomBar {
             Button(viewModel.isLoading ? "Đang đặt lại…" : "Đặt lại mật khẩu", action: submit)
                 .buttonStyle(PrimaryButtonStyle(isLoading: viewModel.isLoading, isPill: true))
                 .disabled(viewModel.isLoading)

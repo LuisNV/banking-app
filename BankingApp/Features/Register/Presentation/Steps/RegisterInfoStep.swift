@@ -70,7 +70,7 @@ struct RegisterInfoStep: View {
             .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .bottom, spacing: 0) { footer }
+        .keyboardStableBottomBar { footer }
         // Sửa ô nào thì bỏ lỗi "đã được dùng" của server ở ô đó.
         .onChange(of: viewModel.email) { _, _ in viewModel.didEdit(.email) }
         .onChange(of: viewModel.phone) { _, _ in viewModel.didEdit(.phone) }
