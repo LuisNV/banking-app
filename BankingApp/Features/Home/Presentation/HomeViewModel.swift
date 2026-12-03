@@ -19,6 +19,9 @@ final class HomeViewModel {
 
     // MARK: Dashboard
     private(set) var dashboard: HomeDashboard?
+    /// Thống kê cá nhân từ API; `nil` (chưa tải/lỗi) thì dùng số trong dashboard.
+    private(set) var learningStats: LearningStats?
+    private var isLoadingStats = false
     private(set) var isLoadingDashboard = false
     /// Ngày hiển thị ở đầu Trang chủ.
     let today: Date
@@ -64,6 +67,7 @@ final class HomeViewModel {
     private let getMyProfileUseCase: GetMyProfileUseCaseProtocol
     private let pronunciation: PronunciationServiceProtocol
     private let loadWordOfTheDay: () async throws -> VocabEntry
+    private let fetchLearningStats: () async throws -> LearningStats
     private let prepareImage: (Data) -> Data?
     private let onLoggedOut: () -> Void
 
@@ -75,6 +79,7 @@ final class HomeViewModel {
         getMyProfileUseCase: GetMyProfileUseCaseProtocol = Container.shared.getMyProfileUseCase(),
         pronunciation: PronunciationServiceProtocol = Container.shared.pronunciationService(),
         loadWordOfTheDay: (() async throws -> VocabEntry)? = nil,
+        loadLearningStats: (() async throws -> LearningStats)? = nil,
         prepareImage: @escaping (Data) -> Data? = AvatarImageProcessor.jpegData(from:),
         today: Date = Date(),
         learningSettings: LearningSettingsStore? = nil,
@@ -88,6 +93,7 @@ final class HomeViewModel {
         self.getMyProfileUseCase = getMyProfileUseCase
         self.pronunciation = pronunciation
         self.loadWordOfTheDay = loadWordOfTheDay ?? { try await Container.shared.vocabularyRepository().wordOfTheDay() }
+        self.fetchLearningStats = loadLearningStats ?? { try await Container.shared.learningStatsRepository().learningStats() }
         self.prepareImage = prepareImage
         self.today = today
         self.onLoggedOut = onLoggedOut
@@ -134,9 +140,22 @@ final class HomeViewModel {
         defer { isLoadingDashboard = false }
         async let dashboardResult = try? getDashboardUseCase.execute()
         async let wordResult = try? loadWordOfTheDay()
+        async let statsDone: Void = loadLearningStats()
         if let newDashboard = await dashboardResult { dashboard = newDashboard }
         if let newWord = await wordResult { wordOfTheDay = newWord }
+        await statsDone
     }
+
+    /// Tải lại thống kê cá nhân (mỗi lần mở tab Cá nhân, kéo để làm mới). Lỗi thì giữ số đang hiện.
+    func loadLearningStats() async {
+        guard !isLoadingStats else { return }
+        isLoadingStats = true
+        defer { isLoadingStats = false }
+        if let stats = try? await fetchLearningStats() { learningStats = stats }
+    }
+
+    /// Số ngày liên tiếp: ưu tiên API thống kê.
+    var streakDays: Int? { learningStats?.streakDays ?? dashboard?.streakDays }
 
     /// Kéo để làm mới Trang chủ: tải lại mọi thứ màn này đã gọi (dashboard, Từ của ngày,
     /// hồ sơ cho lời chào/ảnh đại diện, cài đặt học cho mục tiêu mỗi ngày).

@@ -30,8 +30,7 @@ struct LessonDetailView: View {
     private var media: some View {
         if let player = viewModel.player {
             LessonPlayerView(player: player, cover: viewModel.detail?.summary ?? viewModel.summary) {
-                // Xem cả đoạn video từ đầu.
-                player.play(from: 0, to: nil)
+                viewModel.playWholeVideo()
             }
         } else {
             LessonCover(lesson: viewModel.summary)
@@ -57,7 +56,7 @@ struct LessonDetailView: View {
                     .overlay(Capsule().strokeBorder(AppColor.fieldBorder, lineWidth: 1))
             }
             Text(summary.title).font(.title2.bold())
-            Text("\(viewModel.sentences.isEmpty ? summary.sentenceCount : viewModel.sentences.count) câu · \(summary.listenCount) lượt nghe · đã chép \(viewModel.doneCount)/\(viewModel.sentences.count)")
+            Text("\(viewModel.sentences.isEmpty ? summary.sentenceCount : viewModel.sentences.count) câu · \(LessonListenCounts.shared.count(for: summary)) lượt nghe · đã chép \(viewModel.doneCount)/\(viewModel.sentences.count)")
                 .font(.subheadline)
                 .foregroundStyle(AppColor.textSecondary)
         }

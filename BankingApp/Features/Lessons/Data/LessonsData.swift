@@ -6,23 +6,31 @@ enum LessonsEndpoint: Endpoint {
     case detail(id: String)
     case progress(id: String)
     case saveProgress(id: String, body: LessonProgressPutDTO)
+    case recordListen(id: String, body: LessonListenPostDTO)
 
     var path: String {
         switch self {
         case .list: return "v1/lessons"
         case .detail(let id): return "v1/lessons/\(id)"
         case .progress(let id), .saveProgress(let id, _): return "v1/lessons/\(id)/progress"
+        case .recordListen(let id, _): return "v1/lessons/\(id)/listens"
         }
     }
 
     var method: HTTPMethod {
-        if case .saveProgress = self { return .put }
-        return .get
+        switch self {
+        case .saveProgress: return .put
+        case .recordListen: return .post
+        case .list, .detail, .progress: return .get
+        }
     }
 
     var body: (any Encodable)? {
-        if case .saveProgress(_, let body) = self { return body }
-        return nil
+        switch self {
+        case .saveProgress(_, let body): return body
+        case .recordListen(_, let body): return body
+        case .list, .detail, .progress: return nil
+        }
     }
 
     var queryItems: [String: String]? {
@@ -32,7 +40,7 @@ enum LessonsEndpoint: Endpoint {
             if let level { items["hskLevel"] = String(level) }
             if let topic, !topic.isEmpty { items["topic"] = topic }
             return items
-        case .detail, .progress, .saveProgress:
+        case .detail, .progress, .saveProgress, .recordListen:
             return nil
         }
     }
@@ -48,6 +56,35 @@ struct LessonProgressPutDTO: Encodable, Equatable {
         case revision
         case positionSeconds = "position_seconds"
         case completedSentenceIds = "completed_sentence_ids"
+    }
+}
+
+/// Body `POST v1/lessons/{id}/listens`.
+struct LessonListenPostDTO: Encodable, Equatable {
+    let playbackId: String
+
+    enum CodingKeys: String, CodingKey {
+        case playbackId = "playback_id"
+    }
+}
+
+/// `data` của `POST v1/lessons/{id}/listens`: `listen_count` dạng chuỗi (chấp nhận cả số).
+struct LessonListenResultDTO: Decodable, Equatable {
+    let listenCount: String
+
+    enum CodingKeys: String, CodingKey {
+        case listenCount
+    }
+
+    init(listenCount: String) { self.listenCount = listenCount }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        if let text = try? container.decode(String.self, forKey: .listenCount) {
+            listenCount = text
+        } else {
+            listenCount = String(try container.decode(Int.self, forKey: .listenCount))
+        }
     }
 }
 
@@ -217,6 +254,11 @@ final class LessonsRepositoryImpl: LessonsRepository, @unchecked Sendable {
         }
     }
 
+    func recordListen(lessonID: String, playbackID: UUID) async throws -> String {
+        let body = LessonListenPostDTO(playbackId: playbackID.uuidString.lowercased())
+        return try await client.request(LessonsEndpoint.recordListen(id: lessonID, body: body), as: LessonListenResultDTO.self).listenCount
+    }
+
     static func isConflict(_ error: NetworkError) -> Bool {
         switch error {
         case .api(_, let httpStatus, _, _): return httpStatus == 409
@@ -268,12 +310,24 @@ struct MockLessonsRepository: LessonsRepository {
         guard revision == Self.sample.summary.revision else { throw LessonsError.revisionOutdated }
         return await MockProgressServer.shared.save(lessonID: lessonID, position: positionSeconds, ids: completedSentenceIDs)
     }
+
+    func recordListen(lessonID: String, playbackID: UUID) async throws -> String {
+        try await Task.sleep(for: .milliseconds(100))
+        return await MockProgressServer.shared.recordListen(lessonID: lessonID, playbackID: playbackID)
+    }
 }
 
 /// "Server" giả: gộp câu đã xong giống server thật.
 private actor MockProgressServer {
     static let shared = MockProgressServer()
     private var store: [String: (Double, Set<String>)] = [:]
+    private var listens: [String: Set<UUID>] = [:]
+
+    /// Cùng `playbackID` gửi lại không đếm thêm.
+    func recordListen(lessonID: String, playbackID: UUID) -> String {
+        listens[lessonID, default: []].insert(playbackID)
+        return String(1200 + (listens[lessonID]?.count ?? 0))
+    }
 
     func progress(lessonID: String) -> LessonServerProgress {
         let (position, ids) = store[lessonID] ?? (0, [])

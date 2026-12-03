@@ -46,6 +46,7 @@ final class HomeDashboardTests: XCTestCase {
     private var myProfile: StubMyProfile!
     /// Mặc định API Từ của ngày lỗi → dùng từ trong dashboard.
     private var wordOfTheDayLoader: () async throws -> VocabEntry = { throw URLError(.badServerResponse) }
+    private var statsLoader: () async throws -> LearningStats = { throw URLError(.badServerResponse) }
 
     override func setUp() async throws {
         dashboardUseCase = StubDashboardUseCase(result: .success(try await MockHomeRepository().dashboard()))
@@ -65,6 +66,7 @@ final class HomeDashboardTests: XCTestCase {
             getMyProfileUseCase: myProfile,
             pronunciation: pronunciation,
             loadWordOfTheDay: wordOfTheDayLoader,
+            loadLearningStats: statsLoader,
             today: today,
             onLoggedOut: {}
         )
@@ -107,6 +109,34 @@ final class HomeDashboardTests: XCTestCase {
         XCTAssertEqual(dashboardUseCase.callCount, 1)
         XCTAssertEqual(sut.dashboard?.streakDays, 7)
         XCTAssertFalse(sut.isLoadingDashboard)
+    }
+
+    func test_learningStats_fromAPI_overrideDashboardStreak() async {
+        statsLoader = { LearningStats(streakDays: 3, learnedWords: 40, completedLessons: 2) }
+        let sut = makeSUT()
+
+        await sut.loadDashboard()
+
+        XCTAssertEqual(sut.learningStats, LearningStats(streakDays: 3, learnedWords: 40, completedLessons: 2))
+        XCTAssertEqual(sut.streakDays, 3)
+    }
+
+    func test_learningStats_failure_fallsBackToDashboardStreak() async {
+        let sut = makeSUT()
+
+        await sut.loadDashboard()
+
+        XCTAssertNil(sut.learningStats)
+        XCTAssertEqual(sut.streakDays, 7)
+    }
+
+    func test_decode_learningStats() throws {
+        let json = #"{"code":0,"httpStatus":200,"message":"OK","data":{"streakDays":7,"learnedWords":248,"completedLessons":12}}"#
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let dto = try XCTUnwrap(decoder.decode(APIResponse<LearningStatsDTO>.self, from: Data(json.utf8)).data)
+        XCTAssertEqual(dto.toDomain(), LearningStats(streakDays: 7, learnedWords: 248, completedLessons: 12))
+        XCTAssertEqual(LearningStatsEndpoint.me.path, "v1/users/me/learning-stats")
     }
 
     func test_loadDashboard_failure_leavesDashboardEmpty() async {

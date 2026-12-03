@@ -111,6 +111,68 @@ final class LessonsDataTests: XCTestCase {
         XCTAssertEqual(LessonsEndpoint.list(hskLevel: nil, topic: nil, page: 1, size: 100).queryItems, ["page": "1", "size": "100"])
         XCTAssertEqual(LessonsEndpoint.detail(id: "abc").path, "v1/lessons/abc")
     }
+
+    func test_listen_endpoint_body_andResult() throws {
+        let id = UUID()
+        let endpoint = LessonsEndpoint.recordListen(id: "abc", body: LessonListenPostDTO(playbackId: id.uuidString))
+        XCTAssertEqual(endpoint.path, "v1/lessons/abc/listens")
+        XCTAssertEqual(endpoint.method, .post)
+        let body = try JSONSerialization.jsonObject(with: JSONEncoder().encode(LessonListenPostDTO(playbackId: "p1"))) as? [String: String]
+        XCTAssertEqual(body, ["playback_id": "p1"])
+
+        let text = try decode(#"{"code":0,"httpStatus":200,"message":"OK","data":{"listen_count":"12.1k"}}"#, as: LessonListenResultDTO.self)
+        XCTAssertEqual(text.listenCount, "12.1k")
+        let number = try decode(#"{"code":0,"httpStatus":200,"message":"OK","data":{"listen_count":42}}"#, as: LessonListenResultDTO.self)
+        XCTAssertEqual(number.listenCount, "42")
+    }
+}
+
+/// Đếm số lần gọi ghi lượt nghe, lần đầu lỗi mạng.
+private final class ListenSpyRepository: LessonsRepository, @unchecked Sendable {
+    private let base = MockLessonsRepository()
+    private(set) var playbackIDs: [UUID] = []
+    var failuresLeft = 0
+
+    func lessons(hskLevel: Int?, topic: String?, page: Int, size: Int) async throws -> LessonPage {
+        try await base.lessons(hskLevel: hskLevel, topic: topic, page: page, size: size)
+    }
+    func lesson(id: String) async throws -> LessonDetail { try await base.lesson(id: id) }
+    func progress(lessonID: String) async throws -> LessonServerProgress { try await base.progress(lessonID: lessonID) }
+    func saveProgress(lessonID: String, revision: Int, positionSeconds: Double, completedSentenceIDs: [String]) async throws -> LessonServerProgress {
+        try await base.saveProgress(lessonID: lessonID, revision: revision, positionSeconds: positionSeconds, completedSentenceIDs: completedSentenceIDs)
+    }
+    func recordListen(lessonID: String, playbackID: UUID) async throws -> String {
+        playbackIDs.append(playbackID)
+        if failuresLeft > 0 {
+            failuresLeft -= 1
+            throw URLError(.notConnectedToInternet)
+        }
+        return "99"
+    }
+}
+
+@MainActor
+final class LessonListenTrackerTests: XCTestCase {
+    func test_recordsOncePerSession_retriesWithSameUUID() async throws {
+        let repository = ListenSpyRepository()
+        repository.failuresLeft = 1
+        let counts = LessonListenCounts()
+        let sut = LessonListenTracker(lessonID: "mock-1", repository: repository, counts: counts)
+
+        sut.playbackStarted()
+        sut.playbackStarted()
+        // Lần 1 lỗi, chờ 1 giây rồi thử lại.
+        for _ in 0..<40 where repository.playbackIDs.count < 2 {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        try await Task.sleep(for: .milliseconds(50))
+        sut.playbackStarted()
+        try await Task.sleep(for: .milliseconds(50))
+
+        XCTAssertEqual(repository.playbackIDs.count, 2)
+        XCTAssertEqual(Set(repository.playbackIDs).count, 1)
+        XCTAssertEqual(counts.count(for: MockLessonsRepository.sample.summary), "99")
+    }
 }
 
 final class LessonProgressStoreTests: XCTestCase {

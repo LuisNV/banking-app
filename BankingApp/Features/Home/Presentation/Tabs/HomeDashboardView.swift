@@ -111,7 +111,7 @@ struct HomeDashboardView: View {
 
     private func stats(_ dashboard: HomeDashboard) -> some View {
         HStack(spacing: 12) {
-            HomeStatCard(value: "\(dashboard.streakDays) ngày", label: "Liên tiếp") {
+            HomeStatCard(value: "\(viewModel.streakDays ?? dashboard.streakDays) ngày", label: "Liên tiếp") {
                 StreakIcon()
             }
             // Mục tiêu lấy từ cài đặt học của người dùng; số phút đã học lấy từ dashboard.

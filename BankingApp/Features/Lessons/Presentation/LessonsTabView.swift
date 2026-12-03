@@ -185,7 +185,7 @@ struct LessonCover: View {
             if !compact && showsBadges {
                 VStack {
                     HStack {
-                        badge(Label(lesson.listenCount, systemImage: "headphones"), dark: true)
+                        badge(Label(LessonListenCounts.shared.count(for: lesson), systemImage: "headphones"), dark: true)
                         Spacer()
                         Text("HSK \(lesson.hskLevel)")
                             .font(.caption2.weight(.heavy))

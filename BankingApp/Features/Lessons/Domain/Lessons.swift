@@ -83,4 +83,7 @@ protocol LessonsRepository: Sendable {
     func progress(lessonID: String) async throws -> LessonServerProgress
     /// Server gộp câu đã xong từ nhiều máy; `revision` cũ → `LessonsError.revisionOutdated`.
     func saveProgress(lessonID: String, revision: Int, positionSeconds: Double, completedSentenceIDs: [String]) async throws -> LessonServerProgress
+    /// Ghi một lượt nghe (`POST v1/lessons/{id}/listens`), trả tổng lượt nghe mới (vd. "12.1k").
+    /// Gửi lại cùng `playbackID` khi lỗi mạng: server không đếm trùng.
+    func recordListen(lessonID: String, playbackID: UUID) async throws -> String
 }

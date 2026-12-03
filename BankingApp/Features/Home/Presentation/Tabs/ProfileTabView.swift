@@ -57,12 +57,18 @@ struct ProfileTabView: View {
                 destination(for: route)
             }
             .task { await viewModel.loadDashboard() }
-            .refreshable { await viewModel.loadProfile(force: true) }
+            // Số liệu đổi sau mỗi buổi học: tải lại mỗi lần mở tab.
+            .onAppear { Task { await viewModel.loadLearningStats() } }
+            .refreshable {
+                async let profileDone: Void = viewModel.loadProfile(force: true)
+                async let statsDone: Void = viewModel.loadLearningStats()
+                _ = await (profileDone, statsDone)
+            }
             // 3 màn cài đặt học: toàn màn hình (nút Lưu ở cuối, không bị thanh tab che).
             .fullScreenCover(item: $activeLearningScreen) { screen in
                 switch screen {
                 case .dailyGoal:
-                    DailyGoalSettingsView(store: viewModel.learningSettings, streakDays: viewModel.dashboard?.streakDays)
+                    DailyGoalSettingsView(store: viewModel.learningSettings, streakDays: viewModel.streakDays)
                 case .reminder:
                     ReminderSettingsView(store: viewModel.learningSettings)
                 case .script:
@@ -156,13 +162,15 @@ struct ProfileTabView: View {
 
     @ViewBuilder
     private var statsCard: some View {
-        if let dashboard = viewModel.dashboard {
+        if let stats = viewModel.learningStats ?? viewModel.dashboard.map({
+            LearningStats(streakDays: $0.streakDays, learnedWords: $0.learner.wordsLearned, completedLessons: $0.learner.lessonsCompleted)
+        }) {
             HStack(spacing: 0) {
-                ProfileStat(value: "\(dashboard.streakDays)", label: "Ngày liên tiếp")
+                ProfileStat(value: "\(stats.streakDays)", label: "Ngày liên tiếp")
                 Rectangle().fill(AppColor.rowDivider).frame(width: 1)
-                ProfileStat(value: "\(dashboard.learner.wordsLearned)", label: "Từ đã học")
+                ProfileStat(value: "\(stats.learnedWords)", label: "Từ đã học")
                 Rectangle().fill(AppColor.rowDivider).frame(width: 1)
-                ProfileStat(value: "\(dashboard.learner.lessonsCompleted)", label: "Bài hoàn thành")
+                ProfileStat(value: "\(stats.completedLessons)", label: "Bài hoàn thành")
             }
             .fixedSize(horizontal: false, vertical: true)
             .padding(.vertical, 14)

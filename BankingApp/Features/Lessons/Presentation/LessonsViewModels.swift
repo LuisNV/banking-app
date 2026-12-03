@@ -116,6 +116,7 @@ final class LessonDetailViewModel {
     private let repository: any LessonsRepository
     private let progressStore: LessonProgressStore
     private let accessToken: () -> String?
+    private let listenTracker: LessonListenTracker
 
     init(
         summary: LessonSummary,
@@ -127,6 +128,14 @@ final class LessonDetailViewModel {
         self.repository = repository
         self.progressStore = progressStore
         self.accessToken = accessToken
+        self.listenTracker = LessonListenTracker(lessonID: summary.id, repository: repository)
+    }
+
+    /// Xem cả đoạn video từ đầu; lần phát đầu tiên tính một lượt nghe.
+    func playWholeVideo() {
+        guard let player else { return }
+        player.play(from: 0, to: nil)
+        listenTracker.playbackStarted()
     }
 
     var sentences: [LessonSentence] { detail?.sentences ?? [] }
@@ -212,6 +221,7 @@ final class DictationViewModel {
 
     private let progressStore: LessonProgressStore
     private let repository: any LessonsRepository
+    private let listenTracker: LessonListenTracker
     static let rates: [Double] = [1, 0.75, 0.5]
 
     init(
@@ -224,6 +234,7 @@ final class DictationViewModel {
         self.detail = detail
         self.progressStore = progressStore
         self.repository = repository
+        self.listenTracker = LessonListenTracker(lessonID: detail.summary.id, repository: repository)
         self.player = detail.media.map { LessonPlayer(media: $0, accessToken: accessToken) }
         let index = min(max(startIndex, 0), max(detail.sentences.count - 1, 0))
         self.index = index
@@ -248,8 +259,10 @@ final class DictationViewModel {
     }
 
     func playCurrent() {
-        guard let sentence else { return }
-        player?.play(from: sentence.start, to: sentence.end)
+        guard let sentence, let player else { return }
+        player.play(from: sentence.start, to: sentence.end)
+        // Một lượt nghe cho mỗi lần mở màn nghe chép (gửi khi phát lần đầu).
+        listenTracker.playbackStarted()
     }
 
     func cycleRate() {
