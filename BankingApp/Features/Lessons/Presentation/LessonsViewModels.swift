@@ -150,6 +150,7 @@ final class LessonDetailViewModel {
         do {
             let detail = try await repository.lesson(id: summary.id)
             self.detail = detail
+            progressStore.markOpened(detail.summary)
             if let media = detail.media {
                 player = LessonPlayer(media: media, accessToken: accessToken())
             }
@@ -238,10 +239,13 @@ final class DictationViewModel {
         self.player = detail.media.map { LessonPlayer(media: $0, accessToken: accessToken) }
         let index = min(max(startIndex, 0), max(detail.sentences.count - 1, 0))
         self.index = index
-        let sentence = DictationSentence(detail.sentences.isEmpty ? "" : detail.sentences[index].text)
+        let sentence = detail.sentences.isEmpty
+            ? DictationSentence("")
+            : DictationSentence(detail.sentences[index].text, pinyin: detail.sentences[index].pinyin)
         self.current = sentence
         self.evaluation = sentence.evaluate(typed: "", revealed: [])
         let saved = progressStore.progress(lessonID: detail.summary.id, revision: detail.summary.revision)
+        progressStore.markOpened(detail.summary)
         self.scores = saved.scores
         self.completed = saved.completed
     }
@@ -302,7 +306,7 @@ final class DictationViewModel {
     func go(to newIndex: Int) {
         guard detail.sentences.indices.contains(newIndex) else { return }
         index = newIndex
-        current = DictationSentence(detail.sentences[newIndex].text)
+        current = DictationSentence(detail.sentences[newIndex].text, pinyin: detail.sentences[newIndex].pinyin)
         revealed = []
         isChecked = false
         typed = ""

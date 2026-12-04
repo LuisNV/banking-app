@@ -26,6 +26,12 @@ final class HomeViewModel {
     /// Ngày hiển thị ở đầu Trang chủ.
     let today: Date
 
+    // MARK: Bài nghe đang học dở
+    /// Bài nghe mở/chép gần nhất chưa xong (thẻ "Học tiếp").
+    private(set) var currentListening: (lesson: LessonSummary, done: Int)?
+    /// Bài cần mở khi chuyển sang tab Bài học (từ thẻ "Học tiếp").
+    var lessonToOpen: LessonSummary?
+
     // MARK: Profile (`GET v1/auth/me`)
     private(set) var profile: UserProfile?
     private(set) var isLoadingProfile = false
@@ -69,6 +75,7 @@ final class HomeViewModel {
     private let loadWordOfTheDay: () async throws -> VocabEntry
     private let fetchLearningStats: () async throws -> LearningStats
     private let prepareImage: (Data) -> Data?
+    private let lessonProgressStore: LessonProgressStore
     private let onLoggedOut: () -> Void
 
     init(
@@ -83,6 +90,7 @@ final class HomeViewModel {
         prepareImage: @escaping (Data) -> Data? = AvatarImageProcessor.jpegData(from:),
         today: Date = Date(),
         learningSettings: LearningSettingsStore? = nil,
+        lessonProgressStore: LessonProgressStore = Container.shared.lessonProgressStore(),
         onLoggedOut: @escaping () -> Void
     ) {
         self.user = user
@@ -95,6 +103,7 @@ final class HomeViewModel {
         self.loadWordOfTheDay = loadWordOfTheDay ?? { try await Container.shared.vocabularyRepository().wordOfTheDay() }
         self.fetchLearningStats = loadLearningStats ?? { try await Container.shared.learningStatsRepository().learningStats() }
         self.prepareImage = prepareImage
+        self.lessonProgressStore = lessonProgressStore
         self.today = today
         self.onLoggedOut = onLoggedOut
     }
@@ -157,12 +166,25 @@ final class HomeViewModel {
     /// Số ngày liên tiếp: ưu tiên API thống kê.
     var streakDays: Int? { learningStats?.streakDays ?? dashboard?.streakDays }
 
+    /// Đọc lại bài nghe đang học dở (mỗi lần mở Trang chủ, sau khi học ở tab Bài học).
+    func refreshCurrentListening() {
+        currentListening = lessonProgressStore.currentLesson()
+    }
+
+    /// "Học tiếp": sang tab Bài học và mở bài đang nghe.
+    func continueListening() {
+        guard let lesson = currentListening?.lesson else { return }
+        lessonToOpen = lesson
+        selectedTab = .lessons
+    }
+
     /// Kéo để làm mới Trang chủ: tải lại mọi thứ màn này đã gọi (dashboard, Từ của ngày,
     /// hồ sơ cho lời chào/ảnh đại diện, cài đặt học cho mục tiêu mỗi ngày).
     func refreshHome() async {
         async let dashboardDone: Void = loadDashboard(force: true)
         async let profileDone: Void = loadProfile(force: true)
         async let settingsDone: Void = learningSettings.load(force: true)
+        refreshCurrentListening()
         _ = await (dashboardDone, profileDone, settingsDone)
     }
 

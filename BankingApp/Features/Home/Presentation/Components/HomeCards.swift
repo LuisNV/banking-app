@@ -68,31 +68,45 @@ struct ProgressRing: View {
     }
 }
 
-/// Thẻ "Học tiếp" bài đang học dở, nền màu thương hiệu.
+/// Thẻ "Học tiếp" bài nghe đang học dở; nền theo màu ảnh bìa của bài trong danh sách.
 struct ContinueLessonCard: View {
-    let lesson: LessonProgress
+    let lesson: LessonSummary
+    let done: Int
     let onContinue: () -> Void
+
+    private var colors: [Color] {
+        let palettes = LessonCover.palettes
+        return palettes[((lesson.coverGradient % palettes.count) + palettes.count) % palettes.count]
+    }
+
+    private var fraction: Double {
+        lesson.sentenceCount == 0 ? 0 : min(Double(done) / Double(lesson.sentenceCount), 1)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(lesson.subtitle)
+                Text("HSK \(lesson.hskLevel) · \(lesson.topic)")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(.white.opacity(0.9))
                 Text(lesson.title)
                     .font(.title2.bold())
-                Text("\(lesson.newWordCount) từ mới · \(lesson.dialogueCount) đoạn hội thoại")
+                    .lineLimit(2)
+                Text(lesson.duration.isEmpty
+                     ? "Đã chép \(done)/\(lesson.sentenceCount) câu"
+                     : "Đã chép \(done)/\(lesson.sentenceCount) câu · \(lesson.duration)")
                     .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(.white.opacity(0.9))
             }
+            .padding(.trailing, 64)
 
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 6) {
-                    ProgressView(value: lesson.progress)
+                    ProgressView(value: fraction)
                         .progressViewStyle(LessonProgressStyle())
-                    Text("Hoàn thành \(Int((lesson.progress * 100).rounded()))%")
+                    Text("Hoàn thành \(Int((fraction * 100).rounded()))%")
                         .font(.footnote)
-                        .foregroundStyle(.white.opacity(0.85))
+                        .foregroundStyle(.white.opacity(0.9))
                 }
                 .accessibilityElement(children: .combine)
 
@@ -100,7 +114,7 @@ struct ContinueLessonCard: View {
                     Label("Học tiếp", systemImage: "play.fill")
                         .font(.subheadline.weight(.semibold))
                         .labelStyle(.titleAndIcon)
-                        .foregroundStyle(AppColor.brandDark)
+                        .foregroundStyle(colors.last ?? AppColor.brandDark)
                         .padding(.horizontal, 18)
                         .frame(height: 44)
                         .background(Capsule().fill(.white))
@@ -114,9 +128,23 @@ struct ContinueLessonCard: View {
         .padding(.top, 18)
         .padding(.bottom, 20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AppColor.brand)
+        .background {
+            ZStack(alignment: .topTrailing) {
+                LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+                // Chữ Hán trên ảnh bìa, làm hoạ tiết mờ ở góc.
+                Text(lesson.coverText.prefix(2))
+                    .font(.hanzi(64, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.16))
+                    .lineLimit(1)
+                    .padding(.top, 6)
+                    .padding(.trailing, 14)
+                    .accessibilityHidden(true)
+            }
+        }
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .shadow(color: AppColor.brand.opacity(0.25), radius: 14, y: 10)
+        .shadow(color: (colors.last ?? AppColor.brand).opacity(0.25), radius: 14, y: 10)
+        .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .onTapGesture(perform: onContinue)
     }
 }
 

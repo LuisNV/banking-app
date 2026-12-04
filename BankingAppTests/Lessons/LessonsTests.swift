@@ -29,10 +29,41 @@ final class DictationSentenceTests: XCTestCase {
         // Dấu câu và khoảng trắng người học gõ thêm không ảnh hưởng.
         XCTAssertEqual(sentence.evaluate(typed: " 十五 块。", revealed: []).score, 100)
 
-        // Sai một chữ: phần sau chữ sai không được tính.
+        // Sai một chữ: chữ đó vẫn ẩn, chữ sau gõ đúng vị trí vẫn hiện.
         let wrong = sentence.evaluate(typed: "十午块", revealed: [])
         XCTAssertEqual(wrong.correctPrefix, 1)
+        XCTAssertEqual(wrong.correctCount, 2)
         XCTAssertFalse(wrong.isComplete)
+        let states = wrong.slots.flatMap { $0.characters.map(\.1) }
+        XCTAssertEqual(states, [.typed, .hidden, .typed])
+    }
+
+    func test_evaluate_positional_firstWrongSecondRight() {
+        let sentence = DictationSentence("你好")
+        let result = sentence.evaluate(typed: "我好", revealed: [])
+        let states = result.slots.flatMap { $0.characters.map(\.1) }
+        XCTAssertEqual(states, [.hidden, .typed])
+        XCTAssertEqual(result.score, 50)
+        XCTAssertFalse(result.isComplete)
+        XCTAssertTrue(sentence.evaluate(typed: "你好", revealed: []).isComplete)
+    }
+
+    func test_pinyin_alignedFromServer_perCharacter() {
+        let sentence = DictationSentence("你好，这个多少钱？", pinyin: "nǐ hǎo, zhè ge duō shǎo qián?")
+        XCTAssertEqual(sentence.characterPinyin, ["nǐ", "hǎo", "zhè", "ge", "duō", "shǎo", "qián"])
+        let slots = sentence.evaluate(typed: "", revealed: []).slots
+        XCTAssertEqual(slots.flatMap(\.pinyin), sentence.characterPinyin)
+    }
+
+    func test_pinyin_erhua_doesNotTakeOwnSyllable() {
+        let sentence = DictationSentence("便宜一点儿吧。", pinyin: "pián yi yì diǎnr ba.")
+        XCTAssertEqual(sentence.characterPinyin, ["pián", "yi", "yì", "diǎnr", nil, "ba"])
+    }
+
+    func test_pinyin_mismatch_fallsBackToTransform() {
+        let sentence = DictationSentence("你好", pinyin: "nǐhǎo")
+        XCTAssertEqual(sentence.characterPinyin.count, 2)
+        XCTAssertTrue(sentence.characterPinyin.allSatisfy { $0 != nil })
     }
 
     func test_reveal_countsAsError() {
@@ -176,6 +207,25 @@ final class LessonListenTrackerTests: XCTestCase {
 }
 
 final class LessonProgressStoreTests: XCTestCase {
+    func test_currentLesson_isLatestOpenedUnfinished() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "test.current.\(UUID().uuidString)"))
+        let store = LessonProgressStore(defaults: defaults)
+        let base = MockLessonsRepository.sample.summary
+        let other = LessonSummary(id: "mock-2", revision: 1, title: "Khác", coverText: "龟", topic: "Truyện",
+                                  hskLevel: 2, coverGradient: 3, duration: "02:45", listenCount: "0", sentenceCount: 1)
+        XCTAssertNil(store.currentLesson())
+
+        store.markOpened(base, at: Date(timeIntervalSince1970: 100))
+        store.markOpened(other, at: Date(timeIntervalSince1970: 200))
+        XCTAssertEqual(store.currentLesson()?.lesson.id, "mock-2")
+
+        // Bài mới nhất đã chép xong → quay về bài còn dở.
+        store.save(score: 100, sentenceID: "x", lessonID: "mock-2", revision: 1)
+        XCTAssertEqual(store.currentLesson()?.lesson.id, base.id)
+        XCTAssertEqual(store.currentLesson()?.lesson.coverGradient, base.coverGradient)
+        XCTAssertEqual(store.currentLesson()?.done, 0)
+    }
+
     func test_saveAndRead_perRevision() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "lessons-tests-\(UUID().uuidString)"))
         let store = LessonProgressStore(defaults: defaults)

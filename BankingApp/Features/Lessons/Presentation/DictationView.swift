@@ -188,8 +188,8 @@ struct DictationView: View {
                         Text(marks)
                             .font(.hanzi(20, weight: .regular))
                             .foregroundStyle(AppColor.textSecondary)
-                            .frame(height: 62, alignment: .bottom)
-                            .padding(.bottom, 8)
+                            .frame(height: 72, alignment: .bottom)
+                            .padding(.bottom, 12)
                     case .word(let index, _):
                         if let slot = viewModel.evaluation.slots.first(where: { $0.index == index }) {
                             WordSlotView(slot: slot, canReveal: !viewModel.isChecked) {
@@ -286,16 +286,26 @@ private struct WordSlotView: View {
             .accessibilityLabel("Xem từ thứ \(slot.index + 1)")
             .accessibilityHidden(!showsEye)
 
-            HStack(spacing: 2) {
-                ForEach(Array(slot.characters.enumerated()), id: \.offset) { _, item in
-                    Text(item.1 == .hidden ? "•" : String(item.0))
-                        .font(.hanzi(19, weight: .regular))
-                        .foregroundStyle(color(item.1))
-                        .frame(minWidth: 20)
+            HStack(alignment: .top, spacing: 4) {
+                ForEach(Array(slot.characters.enumerated()), id: \.offset) { offset, item in
+                    VStack(spacing: 1) {
+                        Text(item.1 == .hidden ? "•" : String(item.0))
+                            .font(.hanzi(19, weight: .regular))
+                            .foregroundStyle(color(item.1))
+                            .frame(height: 24)
+                        // Pinyin dưới chữ đã hiện; chữ còn ẩn giữ chỗ để ô không nhảy cỡ.
+                        Text(pinyin(at: offset, state: item.1))
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(color(item.1).opacity(0.85))
+                            .lineLimit(1)
+                            .fixedSize()
+                            .frame(height: 12)
+                    }
+                    .frame(minWidth: 20)
                 }
             }
             .padding(.horizontal, 8)
-            .frame(height: 40)
+            .frame(height: 50)
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(background))
             .overlay {
                 RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(border, lineWidth: 1.5)
@@ -305,6 +315,11 @@ private struct WordSlotView: View {
     }
 
     private var showsEye: Bool { canReveal && !slot.isTyped && !slot.isRevealed }
+
+    private func pinyin(at offset: Int, state: DictationSentence.CharState) -> String {
+        guard state != .hidden, slot.pinyin.indices.contains(offset) else { return " " }
+        return slot.pinyin[offset] ?? " "
+    }
 
     private func color(_ state: DictationSentence.CharState) -> Color {
         switch state {

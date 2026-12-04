@@ -41,10 +41,21 @@ struct LessonsTabView: View {
             }
         }
         .task { await viewModel.load() }
+        // "Học tiếp" ở Trang chủ: mở thẳng bài đang nghe.
+        .onAppear(perform: openPendingLesson)
+        .onChange(of: homeViewModel.lessonToOpen) { _, _ in openPendingLesson() }
         .onChange(of: path.count) { _, count in
             withAnimation(.easeOut(duration: 0.2)) { homeViewModel.isTabBarHidden = count > 0 }
             if count == 0 { viewModel.refreshProgress() }
         }
+    }
+
+    private func openPendingLesson() {
+        guard let lesson = homeViewModel.lessonToOpen else { return }
+        homeViewModel.lessonToOpen = nil
+        var newPath = NavigationPath()
+        newPath.append(LessonRoute.detail(lesson))
+        path = newPath
     }
 
     // MARK: Bộ lọc

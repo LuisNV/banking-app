@@ -17,11 +17,14 @@ struct HomeDashboardView: View {
 
                     if let dashboard = viewModel.dashboard {
                         stats(dashboard)
-                        if let lesson = dashboard.currentLesson {
-                            ContinueLessonCard(lesson: lesson) {
-                                viewModel.selectedTab = .lessons
-                            }
+                    }
+                    // Bài nghe đang học dở (tab Bài học), màu theo ảnh bìa của bài.
+                    if let current = viewModel.currentListening {
+                        ContinueLessonCard(lesson: current.lesson, done: current.done) {
+                            viewModel.continueListening()
                         }
+                    }
+                    if let dashboard = viewModel.dashboard {
                         if let entry = viewModel.wordOfTheDay {
                             // Chạm thẻ để mở chi tiết từ (Hán Việt, cách dùng, ví dụ).
                             NavigationLink(value: VocabularyRoute.detail(entries: [entry], index: 0)) {
@@ -77,6 +80,7 @@ struct HomeDashboardView: View {
             }
         }
         .task { await viewModel.loadDashboard() }
+        .onAppear { viewModel.refreshCurrentListening() }
         // Màn con (công cụ, từ vựng…) có nút ở cuối màn: ẩn thanh tab nổi khi đã đi vào trong.
         .onChange(of: path.count) { _, count in
             withAnimation(.easeOut(duration: 0.2)) { viewModel.isTabBarHidden = count > 0 }

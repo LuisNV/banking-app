@@ -35,8 +35,46 @@ final class LessonProgressStore: @unchecked Sendable {
         }
     }
 
+    /// Thông tin bài vừa mở (để Trang chủ hiện "Học tiếp" mà không cần gọi API).
+    struct OpenedLesson: Codable, Equatable {
+        let id: String
+        let revision: Int
+        let title: String
+        let coverText: String
+        let topic: String
+        let hskLevel: Int
+        let coverGradient: Int
+        let duration: String
+        let listenCount: String
+        let sentenceCount: Int
+        var openedAt: Date
+
+        init(_ summary: LessonSummary, openedAt: Date) {
+            id = summary.id
+            revision = summary.revision
+            title = summary.title
+            coverText = summary.coverText
+            topic = summary.topic
+            hskLevel = summary.hskLevel
+            coverGradient = summary.coverGradient
+            duration = summary.duration
+            listenCount = summary.listenCount
+            sentenceCount = summary.sentenceCount
+            self.openedAt = openedAt
+        }
+
+        var summary: LessonSummary {
+            LessonSummary(
+                id: id, revision: revision, title: title, coverText: coverText, topic: topic,
+                hskLevel: hskLevel, coverGradient: coverGradient, duration: duration,
+                listenCount: listenCount, sentenceCount: sentenceCount
+            )
+        }
+    }
+
     private let defaults: UserDefaults
     private let key = "lessons.progress.v1"
+    private let openedKey = "lessons.opened.v1"
     private let queue = DispatchQueue(label: "LessonProgressStore")
 
     init(defaults: UserDefaults = .standard) {
@@ -83,6 +121,41 @@ final class LessonProgressStore: @unchecked Sendable {
                 return (String(parts[0]), revision, value.completed.count)
             }
         }
+    }
+
+    /// Ghi nhận người học vừa mở bài (màn chi tiết hoặc nghe chép).
+    func markOpened(_ summary: LessonSummary, at date: Date = Date()) {
+        queue.sync {
+            var map = opened()
+            map[summary.id] = OpenedLesson(summary, openedAt: date)
+            // Giữ 20 bài mở gần nhất.
+            if map.count > 20 {
+                for key in map.sorted(by: { $0.value.openedAt > $1.value.openedAt }).dropFirst(20).map(\.key) {
+                    map[key] = nil
+                }
+            }
+            if let data = try? JSONEncoder().encode(map) { defaults.set(data, forKey: openedKey) }
+        }
+    }
+
+    /// Bài đang nghe dở: bài mở hoặc chép gần nhất mà chưa chép hết câu.
+    func currentLesson() -> (lesson: LessonSummary, done: Int)? {
+        let lessons = queue.sync { opened() }
+        let progress = queue.sync { all() }
+        return lessons.values
+            .map { item -> (LessonSummary, Int, Date) in
+                let saved = progress[Self.key(item.id, item.revision)]
+                let lastActivity = max(item.openedAt, saved?.updatedAt ?? .distantPast)
+                return (item.summary, saved?.completed.count ?? 0, lastActivity)
+            }
+            .filter { $0.0.sentenceCount > 0 && $0.1 < $0.0.sentenceCount }
+            .max { $0.2 < $1.2 }
+            .map { ($0.0, $0.1) }
+    }
+
+    private func opened() -> [String: OpenedLesson] {
+        guard let data = defaults.data(forKey: openedKey) else { return [:] }
+        return (try? JSONDecoder().decode([String: OpenedLesson].self, from: data)) ?? [:]
     }
 
     private func all() -> [String: Progress] {
