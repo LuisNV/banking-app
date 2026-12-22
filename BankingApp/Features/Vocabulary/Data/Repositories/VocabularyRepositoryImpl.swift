@@ -49,7 +49,7 @@ actor VocabularyRepositoryImpl: VocabularyRepository {
     }
 
     func review(_ word: VocabWord, result: ReviewResult) async throws -> VocabStatus {
-        let statuses = try await sendReviews([(word, result)])
+        let statuses = try await sendReviews([(word, result, nil)])
         return statuses[word.id] ?? .learning
     }
 
@@ -82,9 +82,12 @@ actor VocabularyRepositoryImpl: VocabularyRepository {
         let level = quiz.questions.first?.word.level ?? 1
         let correct = QuizGenerator.correctCount(quiz, answers: answers)
         // Câu chưa trả lời thì bỏ qua; mỗi câu đã trả lời ghi như một lần lật thẻ.
-        let reviews: [(VocabWord, ReviewResult)] = quiz.questions.compactMap { question in
+        // Câu sai gửi kèm đáp án đã chọn để Sổ lỗi ghi "Nhầm với …".
+        let reviews: [(VocabWord, ReviewResult, String?)] = quiz.questions.compactMap { question in
             guard let answer = answers.first(where: { $0.questionID == question.id }) else { return nil }
-            return (question.word, answer.optionID == question.correctOptionID ? .good : .again)
+            let isCorrect = answer.optionID == question.correctOptionID
+            return (question.word, isCorrect ? .good : .again,
+                    isCorrect ? nil : QuizGenerator.chosenText(question, answer: answer))
         }
         // Không gửi được thì vẫn trả điểm (chấm trên máy), chỉ là tiến độ chưa cập nhật.
         let statuses = (try? await sendReviews(reviews)) ?? [:]
@@ -99,13 +102,13 @@ actor VocabularyRepositoryImpl: VocabularyRepository {
     }
 
     /// Gửi kết quả theo lô ≤ 100 thẻ, trả trạng thái cuối của từng từ.
-    private func sendReviews(_ reviews: [(VocabWord, ReviewResult)]) async throws -> [String: VocabStatus] {
+    private func sendReviews(_ reviews: [(VocabWord, ReviewResult, String?)]) async throws -> [String: VocabStatus] {
         var statuses: [String: VocabStatus] = [:]
         var start = 0
         while start < reviews.count {
             let chunk = reviews[start..<min(start + Self.maxReviewItems, reviews.count)]
             let body = HSKReviewRequestDTO(items: chunk.map {
-                .init(level: $0.0.level, entryNumber: $0.0.entryNumber, result: $0.1.rawValue)
+                .init(level: $0.0.level, entryNumber: $0.0.entryNumber, result: $0.1.rawValue, answer: $0.2)
             })
             let response = try await remote.reviews(body)
             for item in response.items {

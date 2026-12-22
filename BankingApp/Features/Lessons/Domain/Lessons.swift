@@ -86,4 +86,7 @@ protocol LessonsRepository: Sendable {
     /// Ghi một lượt nghe (`POST v1/lessons/{id}/listens`), trả tổng lượt nghe mới (vd. "12.1k").
     /// Gửi lại cùng `playbackID` khi lỗi mạng: server không đếm trùng.
     func recordListen(lessonID: String, playbackID: UUID) async throws -> String
+    /// Kết quả chép một câu (`PUT v1/lessons/{id}/sentences/{sentenceId}/result`): dưới 80 điểm thì câu
+    /// vào Sổ lỗi ở tab Ôn tập, chép lại đạt thì rời sổ. Trả về câu còn trong sổ hay không.
+    func saveSentenceResult(lessonID: String, sentenceID: String, score: Int, wrongIndexes: [Int]) async throws -> Bool
 }

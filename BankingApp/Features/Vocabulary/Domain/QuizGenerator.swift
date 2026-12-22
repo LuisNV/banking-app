@@ -24,6 +24,14 @@ enum QuizGenerator {
         return Quiz(id: UUID().uuidString, questions: questions)
     }
 
+    /// Chữ người học đã chọn/ghép cho một câu (để ghi "Nhầm với …"), tối đa 64 ký tự.
+    static func chosenText(_ question: QuizQuestion, answer: QuizAnswer) -> String? {
+        let text = question.type == .buildWord
+            ? answer.optionID
+            : question.options.first { $0.id == answer.optionID }?.text
+        return text.map { String($0.prefix(64)) }
+    }
+
     static func correctCount(_ quiz: Quiz, answers: [QuizAnswer]) -> Int {
         quiz.questions.filter { question in
             answers.first { $0.questionID == question.id }?.optionID == question.correctOptionID

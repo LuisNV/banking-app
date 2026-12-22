@@ -195,6 +195,8 @@ struct HSKReviewRequestDTO: Encodable, Equatable {
         let level: Int
         let entryNumber: Int
         let result: String
+        /// Đáp án đã chọn khi sai (Sổ lỗi hiện "Nhầm với …"); `nil` thì không gửi.
+        var answer: String?
     }
 
     let items: [Item]

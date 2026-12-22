@@ -18,7 +18,7 @@ struct HomeView: View {
             case .lessons:
                 LessonsTabView(homeViewModel: viewModel)
             case .review:
-                ComingSoonTabView(tab: viewModel.selectedTab)
+                ReviewTabView(homeViewModel: viewModel)
             }
         }
         // Thanh tab nổi phía trên nội dung (nội dung cuộn mờ phía sau). Mỗi tab tự chừa chỗ

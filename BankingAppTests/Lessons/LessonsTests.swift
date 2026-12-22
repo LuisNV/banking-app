@@ -38,6 +38,25 @@ final class DictationSentenceTests: XCTestCase {
         XCTAssertEqual(states, [.typed, .hidden, .typed])
     }
 
+    func test_wrongOffsets_pointToOriginalSentencePositions() {
+        // "你好，" + "这个" → vị trí trong câu gốc tính cả dấu phẩy.
+        let sentence = DictationSentence("你好，这个")
+        XCTAssertEqual(sentence.targetOffsets, [0, 1, 3, 4])
+        let result = sentence.evaluate(typed: "你x这", revealed: [])
+        XCTAssertEqual(sentence.wrongOffsets(in: result), [1, 4])
+        XCTAssertEqual(sentence.wrongOffsets(in: sentence.evaluate(typed: "你好这个", revealed: [])), [])
+    }
+
+    func test_sentenceResult_endpoint_snakeCaseBody() throws {
+        let endpoint = LessonsEndpoint.sentenceResult(id: "abc", sentenceID: "s1",
+                                                      body: SentenceResultPutDTO(score: 50, wrongIndexes: [0, 2]))
+        XCTAssertEqual(endpoint.path, "v1/lessons/abc/sentences/s1/result")
+        XCTAssertEqual(endpoint.method, .put)
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(SentenceResultPutDTO(score: 50, wrongIndexes: [0, 2]))) as? [String: Any]
+        XCTAssertEqual(json?["score"] as? Int, 50)
+        XCTAssertEqual(json?["wrong_indexes"] as? [Int], [0, 2])
+    }
+
     func test_evaluate_positional_firstWrongSecondRight() {
         let sentence = DictationSentence("你好")
         let result = sentence.evaluate(typed: "我好", revealed: [])
@@ -179,6 +198,9 @@ private final class ListenSpyRepository: LessonsRepository, @unchecked Sendable 
             throw URLError(.notConnectedToInternet)
         }
         return "99"
+    }
+    func saveSentenceResult(lessonID: String, sentenceID: String, score: Int, wrongIndexes: [Int]) async throws -> Bool {
+        score < 80
     }
 }
 

@@ -7,6 +7,7 @@ enum LessonsEndpoint: Endpoint {
     case progress(id: String)
     case saveProgress(id: String, body: LessonProgressPutDTO)
     case recordListen(id: String, body: LessonListenPostDTO)
+    case sentenceResult(id: String, sentenceID: String, body: SentenceResultPutDTO)
 
     var path: String {
         switch self {
@@ -14,12 +15,15 @@ enum LessonsEndpoint: Endpoint {
         case .detail(let id): return "v1/lessons/\(id)"
         case .progress(let id), .saveProgress(let id, _): return "v1/lessons/\(id)/progress"
         case .recordListen(let id, _): return "v1/lessons/\(id)/listens"
+        case .sentenceResult(let id, let sentenceID, _):
+            let encoded = sentenceID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? sentenceID
+            return "v1/lessons/\(id)/sentences/\(encoded)/result"
         }
     }
 
     var method: HTTPMethod {
         switch self {
-        case .saveProgress: return .put
+        case .saveProgress, .sentenceResult: return .put
         case .recordListen: return .post
         case .list, .detail, .progress: return .get
         }
@@ -29,6 +33,7 @@ enum LessonsEndpoint: Endpoint {
         switch self {
         case .saveProgress(_, let body): return body
         case .recordListen(_, let body): return body
+        case .sentenceResult(_, _, let body): return body
         case .list, .detail, .progress: return nil
         }
     }
@@ -40,7 +45,7 @@ enum LessonsEndpoint: Endpoint {
             if let level { items["hskLevel"] = String(level) }
             if let topic, !topic.isEmpty { items["topic"] = topic }
             return items
-        case .detail, .progress, .saveProgress, .recordListen:
+        case .detail, .progress, .saveProgress, .recordListen, .sentenceResult:
             return nil
         }
     }
@@ -57,6 +62,21 @@ struct LessonProgressPutDTO: Encodable, Equatable {
         case positionSeconds = "position_seconds"
         case completedSentenceIds = "completed_sentence_ids"
     }
+}
+
+/// Body `PUT v1/lessons/{id}/sentences/{sentenceId}/result`.
+struct SentenceResultPutDTO: Encodable, Equatable {
+    let score: Int
+    let wrongIndexes: [Int]
+
+    enum CodingKeys: String, CodingKey {
+        case score
+        case wrongIndexes = "wrong_indexes"
+    }
+}
+
+struct SentenceResultDTO: Decodable, Equatable {
+    let inMistakes: Bool
 }
 
 /// Body `POST v1/lessons/{id}/listens`.
@@ -259,6 +279,14 @@ final class LessonsRepositoryImpl: LessonsRepository, @unchecked Sendable {
         return try await client.request(LessonsEndpoint.recordListen(id: lessonID, body: body), as: LessonListenResultDTO.self).listenCount
     }
 
+    func saveSentenceResult(lessonID: String, sentenceID: String, score: Int, wrongIndexes: [Int]) async throws -> Bool {
+        let body = SentenceResultPutDTO(score: min(max(score, 0), 100), wrongIndexes: wrongIndexes)
+        return try await client.request(
+            LessonsEndpoint.sentenceResult(id: lessonID, sentenceID: sentenceID, body: body),
+            as: SentenceResultDTO.self
+        ).inMistakes
+    }
+
     static func isConflict(_ error: NetworkError) -> Bool {
         switch error {
         case .api(_, let httpStatus, _, _): return httpStatus == 409
@@ -314,6 +342,14 @@ struct MockLessonsRepository: LessonsRepository {
     func recordListen(lessonID: String, playbackID: UUID) async throws -> String {
         try await Task.sleep(for: .milliseconds(100))
         return await MockProgressServer.shared.recordListen(lessonID: lessonID, playbackID: playbackID)
+    }
+
+    func saveSentenceResult(lessonID: String, sentenceID: String, score: Int, wrongIndexes: [Int]) async throws -> Bool {
+        let inMistakes = score < 80
+        await MockReviewStore.shared.saveSentence(
+            lessonID: lessonID, sentenceID: sentenceID, score: score, wrongIndexes: wrongIndexes, inMistakes: inMistakes
+        )
+        return inMistakes
     }
 }
 

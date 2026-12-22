@@ -103,7 +103,10 @@ actor MockVocabularyRepository: VocabularyRepository {
         try await setStatus(wordID: word.id, status: status)
     }
 
-    private func review(wordID: String, result: ReviewResult) async throws -> VocabStatus {
+    private func review(wordID: String, result: ReviewResult, answer: String? = nil) async throws -> VocabStatus {
+        if let word = allWords.first(where: { $0.id == wordID }) {
+            await MockReviewStore.shared.recordWord(word, correct: result == .good, answer: answer)
+        }
         var item = progress[wordID] ?? Progress(status: .learning)
         switch result {
         case .good:
@@ -156,10 +159,14 @@ actor MockVocabularyRepository: VocabularyRepository {
         try await latency()
         var statuses: [String: VocabStatus] = [:]
         for question in quiz.questions {
-            let isCorrect = answers.first { $0.questionID == question.id }?.optionID == question.correctOptionID
+            let answer = answers.first { $0.questionID == question.id }
+            let isCorrect = answer?.optionID == question.correctOptionID
             let current = status(of: question.word.id)
             if !isCorrect {
-                statuses[question.word.id] = try await review(wordID: question.word.id, result: .again)
+                statuses[question.word.id] = try await review(
+                    wordID: question.word.id, result: .again,
+                    answer: answer.flatMap { QuizGenerator.chosenText(question, answer: $0) }
+                )
             } else if current == .notStarted {
                 // Đúng một từ chưa học: có thể đoán mò, chỉ chuyển sang "Đang học".
                 statuses[question.word.id] = try await setStatus(wordID: question.word.id, status: .learning)

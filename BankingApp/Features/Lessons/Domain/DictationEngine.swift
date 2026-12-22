@@ -19,13 +19,21 @@ struct DictationSentence: Equatable, Sendable {
     let words: [String]
     /// Pinyin của từng chữ trong `target` (cùng độ dài); `nil` nếu không xác định được.
     let characterPinyin: [String?]
+    /// Vị trí của từng chữ trong `target` trong câu gốc (tính cả dấu câu), để báo chữ sai cho server.
+    let targetOffsets: [Int]
 
     /// - Parameter pinyin: pinyin cả câu từ server (vd. "nǐ hǎo, zhè ge duō shǎo qián?"),
     ///   dùng để gắn pinyin cho từng chữ; không khớp số âm tiết thì tự phiên âm bằng iOS.
     init(_ sentence: String, pinyin: String? = nil) {
         var pieces: [Piece] = []
         var words: [String] = []
+        var offsets: [Int] = []
+        var cursor = 0
         for token in Self.tokenize(sentence) {
+            for character in token {
+                if !Self.isIgnored(character) { offsets.append(cursor) }
+                cursor += 1
+            }
             let letters = token.filter { !Self.isIgnored($0) }
             if letters.isEmpty {
                 let marks = token.filter { !$0.isWhitespace }
@@ -38,6 +46,13 @@ struct DictationSentence: Equatable, Sendable {
         self.pieces = pieces
         self.words = words
         self.characterPinyin = Self.alignPinyin(words: words, pinyin: pinyin)
+        self.targetOffsets = offsets
+    }
+
+    /// Vị trí (trong câu gốc) các chữ chưa gõ đúng: chữ sai, chữ phải xem, chữ còn ẩn.
+    func wrongOffsets(in evaluation: Evaluation) -> [Int] {
+        let states = evaluation.slots.flatMap { $0.characters.map(\.1) }
+        return zip(states, targetOffsets).compactMap { $0.0 == .typed ? nil : $0.1 }
     }
 
     /// Chữ cần chép, đã bỏ dấu câu.

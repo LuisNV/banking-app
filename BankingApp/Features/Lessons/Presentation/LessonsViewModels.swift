@@ -323,6 +323,19 @@ final class DictationViewModel {
             lessonID: detail.summary.id, revision: detail.summary.revision
         )
         upload(sentence)
+        reportSentence(sentence, evaluation: evaluation)
+    }
+
+    /// Báo điểm câu cho Sổ lỗi (tab Ôn tập). Lỗi mạng thì bỏ qua: không ảnh hưởng việc chép.
+    private func reportSentence(_ sentence: LessonSentence, evaluation: DictationSentence.Evaluation) {
+        let lessonID = detail.summary.id
+        let wrong = current.wrongOffsets(in: evaluation)
+        let score = evaluation.score
+        Task { [repository] in
+            _ = try? await repository.saveSentenceResult(
+                lessonID: lessonID, sentenceID: sentence.id, score: score, wrongIndexes: wrong
+            )
+        }
     }
 
     /// Gửi câu vừa xong (kèm các câu còn chờ) lên server; vị trí = cuối câu.
