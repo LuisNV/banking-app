@@ -1,10 +1,8 @@
 import SwiftUI
 
-/// "Tất cả" bài của một chủ đề: lọc HSK, sắp xếp, lưới 2 cột (tải thêm khi cuộn).
+/// "Tất cả" bài của một chủ đề: lọc HSK, sắp xếp, mỗi bài một hàng, cuộn dọc (tải thêm khi cuộn).
 struct LessonTopicView: View {
     @State private var viewModel: LessonTopicViewModel
-
-    private let columns = [GridItem(.flexible(), spacing: 10, alignment: .top), GridItem(.flexible(), alignment: .top)]
 
     init(topic: String, level: Int?) {
         _viewModel = State(initialValue: LessonTopicViewModel(topic: topic, level: level))
@@ -121,10 +119,10 @@ struct LessonTopicView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 240)
         } else {
-            LazyVGrid(columns: columns, spacing: 16) {
+            LazyVStack(spacing: 10) {
                 ForEach(lessons) { lesson in
                     NavigationLink(value: LessonRoute.detail(lesson)) {
-                        LessonCard(lesson: lesson, done: viewModel.done(for: lesson), width: nil)
+                        LessonRow(lesson: lesson, done: viewModel.done(for: lesson))
                     }
                     .buttonStyle(.plain)
                     .onAppear { Task { await viewModel.loadMoreIfNeeded(current: lesson) } }
@@ -134,6 +132,84 @@ struct LessonTopicView: View {
             if viewModel.isLoading {
                 ProgressView().frame(maxWidth: .infinity).padding(.vertical, 12)
             }
+        }
+    }
+}
+
+/// Một bài trong danh sách chủ đề: ảnh bìa nhỏ bên trái, tên, HSK, lượt nghe, tiến độ bên phải.
+private struct LessonRow: View {
+    let lesson: LessonSummary
+    let done: Int
+
+    var body: some View {
+        HStack(spacing: 12) {
+            LessonCover(lesson: lesson, compact: true)
+                .frame(width: 128, height: 76)
+                .overlay(alignment: .bottomTrailing) {
+                    if !lesson.duration.isEmpty {
+                        Text(lesson.duration)
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 6)
+                            .frame(height: 20)
+                            .background(Capsule().fill(.black.opacity(0.55)))
+                            .padding(6)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(lesson.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppColor.textPrimary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 6) {
+                    Text("HSK \(lesson.hskLevel)")
+                        .font(.caption2.weight(.heavy))
+                        .foregroundStyle(levelColor)
+                        .padding(.horizontal, 6)
+                        .frame(height: 18)
+                        .background(Capsule().fill(levelColor.opacity(0.12)))
+                    Label(LessonListenCounts.shared.count(for: lesson), systemImage: "headphones")
+                        .font(.caption)
+                        .foregroundStyle(AppColor.textSecondary)
+                        .labelStyle(.titleAndIcon)
+                }
+                HStack(spacing: 6) {
+                    ProgressView(value: lesson.sentenceCount == 0 ? 0 : min(Double(done) / Double(lesson.sentenceCount), 1))
+                        .tint(isDone ? AppColor.success : AppColor.brand)
+                    Text(status)
+                        .font(.caption)
+                        .foregroundStyle(AppColor.textSecondary)
+                        .fixedSize()
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(8)
+        .outlinedSurface(cornerRadius: 18)
+        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(lesson.title), HSK \(lesson.hskLevel), \(lesson.duration), \(status)")
+    }
+
+    private var isDone: Bool { lesson.sentenceCount > 0 && done >= lesson.sentenceCount }
+
+    private var status: String {
+        if isDone { return "✓ Xong" }
+        if done > 0 { return "\(done)/\(lesson.sentenceCount) câu" }
+        return "\(lesson.sentenceCount) câu"
+    }
+
+    private var levelColor: Color {
+        switch lesson.hskLevel {
+        case 1: return Color(hex: 0x1E7A37)
+        case 2: return AppColor.brand
+        case 3: return Color(hex: 0x7C3AED)
+        case 4: return Color(hex: 0xC93400)
+        default: return Color(hex: 0xC4271C)
         }
     }
 }
