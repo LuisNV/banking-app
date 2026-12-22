@@ -386,3 +386,25 @@ final class LessonDetailSyncTests: XCTestCase {
         XCTAssertTrue(store.progress(lessonID: lessonID, revision: summary.revision).pendingUpload.isEmpty)
     }
 }
+
+@MainActor
+final class LessonTopicViewModelTests: XCTestCase {
+    func test_listenValue_parsesShortForms() {
+        XCTAssertEqual(LessonTopicViewModel.listenValue("12.1k"), 12_100, accuracy: 0.5)
+        XCTAssertEqual(LessonTopicViewModel.listenValue("1.2M"), 1_200_000, accuracy: 0.5)
+        XCTAssertEqual(LessonTopicViewModel.listenValue("950"), 950)
+        XCTAssertEqual(LessonTopicViewModel.listenValue(""), 0)
+    }
+
+    func test_load_filtersByTopic_andSortsByListens() async throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "test.topic.\(UUID().uuidString)"))
+        let sut = LessonTopicViewModel(topic: "Mua sắm", level: nil, repository: MockLessonsRepository(),
+                                       progressStore: LessonProgressStore(defaults: defaults))
+        await sut.load()
+        XCTAssertEqual(sut.lessons.map(\.topic), ["Mua sắm"])
+        sut.sort = .popular
+        XCTAssertEqual(sut.visibleLessons.count, 1)
+        sut.sort = .notDone
+        XCTAssertEqual(sut.visibleLessons.count, 1, "Chưa chép câu nào thì vẫn là bài chưa học")
+    }
+}

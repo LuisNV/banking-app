@@ -37,6 +37,8 @@ struct LessonsTabView: View {
                     LessonDetailView(summary: summary)
                 case .dictation(let detail, let startIndex):
                     DictationView(viewModel: DictationViewModel(detail: detail, startIndex: startIndex))
+                case .topic(let topic, let level):
+                    LessonTopicView(topic: topic, level: level)
                 }
             }
         }
@@ -139,13 +141,22 @@ struct LessonsTabView: View {
             ForEach(viewModel.sections) { section in
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(section.topic).font(.title3.bold())
+                        Text(section.topic)
+                            .font(.title3.bold())
+                            .accessibilityAddTraits(.isHeader)
                         Text("\(section.lessons.count) video")
                             .font(.footnote)
                             .foregroundStyle(AppColor.textSecondary)
+                        Spacer(minLength: 8)
+                        // Mở tất cả bài của chủ đề (lưới 2 cột, lọc HSK, sắp xếp).
+                        NavigationLink(value: LessonRoute.topic(section.topic, level: viewModel.level)) {
+                            Text("Tất cả")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(AppColor.brand)
+                        }
+                        .accessibilityLabel("Tất cả bài \(section.topic)")
                     }
                     .padding(.horizontal, 20)
-                    .accessibilityAddTraits(.isHeader)
 
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(alignment: .top, spacing: 10) {
@@ -232,14 +243,17 @@ struct LessonCover: View {
 }
 
 /// Thẻ video trong hàng cuộn ngang.
-private struct LessonCard: View {
+struct LessonCard: View {
     let lesson: LessonSummary
     let done: Int
+    /// `nil`: rộng theo ô chứa (lưới 2 cột ở màn chủ đề).
+    var width: CGFloat? = 176
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             LessonCover(lesson: lesson)
-                .frame(width: 176, height: 100)
+                .frame(width: width, height: 100)
+                .frame(maxWidth: width == nil ? .infinity : nil)
             // Không giữ chỗ cho dòng thứ hai: tên ngắn thì thanh tiến độ nằm sát ngay dưới.
             Text(lesson.title)
                 .font(.subheadline.weight(.semibold))
@@ -255,7 +269,8 @@ private struct LessonCard: View {
                     .fixedSize()
             }
         }
-        .frame(width: 176)
+        .frame(width: width)
+        .frame(maxWidth: width == nil ? .infinity : nil, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(lesson.title), HSK \(lesson.hskLevel), \(lesson.duration), \(status)")

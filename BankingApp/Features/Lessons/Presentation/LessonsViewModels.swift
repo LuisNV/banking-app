@@ -5,6 +5,127 @@ import Observation
 enum LessonRoute: Hashable {
     case detail(LessonSummary)
     case dictation(LessonDetail, startIndex: Int)
+    /// Tất cả bài của một chủ đề; `level`: bộ lọc HSK đang chọn ở tab Bài học.
+    case topic(String, level: Int?)
+}
+
+// MARK: - Tất cả bài của chủ đề
+
+@Observable
+@MainActor
+final class LessonTopicViewModel {
+    enum Sort: String, CaseIterable, Identifiable {
+        case newest = "Mới nhất"
+        case popular = "Nghe nhiều"
+        case notDone = "Chưa học"
+        var id: String { rawValue }
+    }
+
+    let topic: String
+    let levels: [Int?] = [nil, 1, 2, 3, 4, 5, 6]
+    private(set) var level: Int?
+    var sort: Sort = .newest
+    private(set) var lessons: [LessonSummary] = []
+    private(set) var isLoading = false
+    private(set) var errorMessage: String?
+    private(set) var progressVersion = 0
+    private var page = 0
+    private var hasMore = true
+    private var generation = 0
+
+    private let repository: any LessonsRepository
+    private let progressStore: LessonProgressStore
+    static let pageSize = 30
+
+    init(
+        topic: String,
+        level: Int?,
+        repository: any LessonsRepository = Container.shared.lessonsRepository(),
+        progressStore: LessonProgressStore = Container.shared.lessonProgressStore()
+    ) {
+        self.topic = topic
+        self.level = level
+        self.repository = repository
+        self.progressStore = progressStore
+    }
+
+    /// Bài đang hiện theo cách sắp xếp (server trả bài cập nhật gần nhất trước).
+    var visibleLessons: [LessonSummary] {
+        _ = progressVersion
+        switch sort {
+        case .newest:
+            return lessons
+        case .popular:
+            return lessons.enumerated()
+                .sorted { (Self.listenValue($0.element.listenCount), -$0.offset) > (Self.listenValue($1.element.listenCount), -$1.offset) }
+                .map(\.element)
+        case .notDone:
+            return lessons.filter { $0.sentenceCount == 0 || done(for: $0) < $0.sentenceCount }
+        }
+    }
+
+    var doneCount: Int {
+        _ = progressVersion
+        return lessons.filter { $0.sentenceCount > 0 && done(for: $0) >= $0.sentenceCount }.count
+    }
+
+    func done(for lesson: LessonSummary) -> Int {
+        progressStore.progress(lessonID: lesson.id, revision: lesson.revision).completed.count
+    }
+
+    func refreshProgress() { progressVersion += 1 }
+
+    func load() async {
+        guard lessons.isEmpty else { return }
+        await reload()
+    }
+
+    func select(level: Int?) async {
+        guard level != self.level else { return }
+        self.level = level
+        await reload()
+    }
+
+    func reload() async {
+        generation += 1
+        page = 0
+        hasMore = true
+        lessons = []
+        await loadNextPage()
+    }
+
+    /// Tải thêm khi cuộn tới cuối.
+    func loadMoreIfNeeded(current lesson: LessonSummary) async {
+        guard visibleLessons.suffix(2).contains(where: { $0.id == lesson.id }) else { return }
+        await loadNextPage()
+    }
+
+    private func loadNextPage() async {
+        guard hasMore, !isLoading else { return }
+        let current = generation
+        isLoading = true
+        defer { if current == generation { isLoading = false } }
+        do {
+            let result = try await repository.lessons(hskLevel: level, topic: topic, page: page, size: Self.pageSize)
+            guard current == generation else { return }
+            let known = Set(lessons.map(\.id))
+            lessons += result.items.filter { !known.contains($0.id) }
+            hasMore = result.hasMore
+            page += 1
+            errorMessage = nil
+        } catch {
+            guard current == generation else { return }
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// "12.1k" → 12100, "1.2M" → 1200000, "950" → 950.
+    static func listenValue(_ text: String) -> Double {
+        let trimmed = text.trimmingCharacters(in: .whitespaces).lowercased().replacingOccurrences(of: ",", with: ".")
+        let multiplier: Double = trimmed.hasSuffix("k") ? 1_000 : trimmed.hasSuffix("m") ? 1_000_000 : 1
+        let number = Double(trimmed.trimmingCharacters(in: CharacterSet(charactersIn: "km"))) ?? 0
+        return number * multiplier
+    }
 }
 
 // MARK: - Danh sách

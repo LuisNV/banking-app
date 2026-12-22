@@ -75,6 +75,8 @@ struct ReviewTabView: View {
                     LessonDetailView(summary: summary)
                 case .dictation(let detail, let startIndex):
                     DictationView(viewModel: DictationViewModel(detail: detail, startIndex: startIndex))
+                case .topic(let topic, let level):
+                    LessonTopicView(topic: topic, level: level)
                 }
             }
         }
