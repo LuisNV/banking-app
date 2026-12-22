@@ -98,7 +98,6 @@ struct ContinueLessonCard: View {
                     .font(.subheadline)
                     .foregroundStyle(.white.opacity(0.9))
             }
-            .padding(.trailing, 64)
 
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 6) {
@@ -128,19 +127,7 @@ struct ContinueLessonCard: View {
         .padding(.top, 18)
         .padding(.bottom, 20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            ZStack(alignment: .topTrailing) {
-                LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
-                // Chữ Hán trên ảnh bìa, làm hoạ tiết mờ ở góc.
-                Text(lesson.coverText.prefix(2))
-                    .font(.hanzi(64, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.16))
-                    .lineLimit(1)
-                    .padding(.top, 6)
-                    .padding(.trailing, 14)
-                    .accessibilityHidden(true)
-            }
-        }
+        .background(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .shadow(color: (colors.last ?? AppColor.brand).opacity(0.25), radius: 14, y: 10)
         .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
