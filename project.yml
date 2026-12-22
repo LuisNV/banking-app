@@ -18,7 +18,7 @@ settings:
     # Đổi API_BASE_URL thành địa chỉ backend của bạn, rồi chạy lại `xcodegen generate`.
     # Muốn dùng dữ liệu giả: chọn scheme "BankingApp (Mock)" trong Xcode, không cần sửa ở đây.
     Debug:
-      API_BASE_URL: "http://localhost:8081/api"
+      API_BASE_URL: "https://tingting-workhub.onrender.com/api"
       USE_MOCK_API: "NO"
     Release:
       API_BASE_URL: "http://localhost:8081/api"
